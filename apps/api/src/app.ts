@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { requireAuth, type AppEnv } from './platform/auth.js';
@@ -27,6 +28,20 @@ import { teacherRoutes } from './routes/teacher.js';
 
 export const CLIENT_HEADER = 'x-heroes-client';
 
+/**
+ * Предел тела запроса. nginx пропускает до 150 МБ ради видео, а JSON читается в память целиком, в том числе
+ * на входе без сеанса. Загрузка файлов (multipart) проверяет свой размер в маршрутах
+ */
+const limitBody = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new HttpError(413, 'Слишком большой запрос');
+    },
+  });
+const authBody = limitBody(64 * 1024);
+const jsonBody = limitBody(1024 * 1024);
+
 export function createApp() {
   const app = new Hono<AppEnv>();
 
@@ -40,6 +55,9 @@ export function createApp() {
     }
     await next();
   });
+
+  app.use('/api/auth/*', authBody);
+  app.use('/api/*', (c, next) => (c.req.header('content-type')?.startsWith('multipart/form-data') ? next() : jsonBody(c, next)));
 
   app.get('/api/health', async (c) => {
     await prisma.$queryRaw`SELECT 1`;

@@ -106,9 +106,14 @@ export async function createSession(c: Context, accountId: string): Promise<void
   });
 }
 
-export async function destroySession(c: Context): Promise<void> {
+/** Закрывает сеанс этого браузера в базе; cookie остаётся: её заменит новый вход */
+export async function dropSession(c: Context): Promise<void> {
   const token = getCookie(c, SESSION_COOKIE);
   if (token) await prisma.session.deleteMany({ where: { id: sha256(token) } });
+}
+
+export async function destroySession(c: Context): Promise<void> {
+  await dropSession(c);
   deleteCookie(c, SESSION_COOKIE, { path: '/' });
 }
 
@@ -210,15 +215,24 @@ export async function releaseLoginAttempt(key: string): Promise<void> {
 
 /** Ошибочных попыток с одного адреса за 15 минут: с запасом на опечатки целого класса */
 const CODE_ATTEMPT_LIMIT = 60;
+/** То же для паролей: за одним адресом сидит всё учреждение, поэтому запас больше */
+const PASSWORD_ATTEMPT_LIMIT = 300;
 
-/** Все виды кодов считают ошибки вместе: перебирать один вид, пока лимит другого свободен, нельзя */
-export async function limitedCodeAttempt<T>(c: Context, check: () => Promise<T>): Promise<T> {
-  const key = `code|${clientIp(c)}`;
-  await checkLoginRate(key, CODE_ATTEMPT_LIMIT);
+/** Считаются только ошибки: удачная попытка возвращается */
+async function limitedAttempt<T>(key: string, limit: number, check: () => Promise<T>): Promise<T> {
+  await checkLoginRate(key, limit);
   const result = await check();
   await releaseLoginAttempt(key);
   return result;
 }
+
+/** Все виды кодов считают ошибки вместе: перебирать один вид, пока лимит другого свободен, нельзя */
+export const limitedCodeAttempt = <T>(c: Context, check: () => Promise<T>) =>
+  limitedAttempt(`code|${clientIp(c)}`, CODE_ATTEMPT_LIMIT, check);
+
+/** Лимит на пару «адрес + логин» не мешает пробовать один частый пароль на тысяче логинов, поэтому есть и общий на адрес */
+export const limitedPasswordAttempt = <T>(c: Context, check: () => Promise<T>) =>
+  limitedAttempt(`login|${clientIp(c)}`, PASSWORD_ATTEMPT_LIMIT, check);
 
 export async function resetLoginRate(key: string): Promise<void> {
   await prisma.loginAttempt.deleteMany({ where: { key: sha256(key) } });
@@ -226,4 +240,9 @@ export async function resetLoginRate(key: string): Promise<void> {
 
 export async function cleanupLoginAttempts(): Promise<void> {
   await prisma.loginAttempt.deleteMany({ where: { resetAt: { lt: new Date() } } }).catch(() => undefined);
+}
+
+/** Просроченные сеансы: их владельцы больше не придут с этой cookie, а строки копились бы вечно */
+export async function cleanupSessions(): Promise<void> {
+  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
 }

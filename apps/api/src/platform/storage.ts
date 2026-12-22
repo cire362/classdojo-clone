@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -11,12 +11,21 @@ import { env } from './env.js';
  */
 const location = (key: string) => join(env.filesDir, createHash('sha256').update(key).digest('hex').slice(0, 2), key);
 
-/** Запись через временный файл: при сбое на диске не останется половины файла под настоящим именем */
+/**
+ * Запись через временный файл: при сбое на диске не останется половины файла под настоящим именем.
+ * Имя временного файла своё у каждой записи: две записи одного ключа сразу не испортят друг друга
+ */
 export async function putBytes(key: string, bytes: Uint8Array) {
   const path = location(key);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await writeFile(`${path}.tmp`, bytes, { mode: 0o600 });
-  await rename(`${path}.tmp`, path);
+  const draft = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(draft, bytes, { mode: 0o600 });
+    await rename(draft, path);
+  } catch (err) {
+    await rm(draft, { force: true });
+    throw err;
+  }
 }
 
 /** Размер в байтах или null, если на диске ничего нет */
@@ -37,5 +46,4 @@ export async function readBytes(key: string): Promise<Uint8Array> {
 
 export async function removeBytes(key: string) {
   await rm(location(key), { force: true });
-  await rm(`${location(key)}.tmp`, { force: true });
 }

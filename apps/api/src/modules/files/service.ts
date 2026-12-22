@@ -193,16 +193,26 @@ export async function expireArchivedFiles(now = new Date()) {
 /**
  * Удаляет с диска файлы, строки которых исчезли: триггер в базе ловит и каскады от ученика, группы,
  * записи ленты и преподавателя. Ошибка диска не мешает удалению в базе: файл уже недоступен, очистка повторится.
+ * Запрос пользователя чистит одну порцию, чтобы не ждать; остаток (all) разбирает ежечасная уборка.
  */
-export async function purgeDeletedFiles() {
-  const queue = await prisma.deletedFile.findMany({ take: PURGE_BATCH, orderBy: { deletedAt: 'asc' } });
-  for (const { id } of queue) {
-    try {
-      await removeBytes(id);
-      await removeBytes(previewKey(id));
-      await prisma.deletedFile.delete({ where: { id } });
-    } catch (err) {
-      console.error('Не удалось удалить файл', id, err);
+export async function purgeDeletedFiles({ all = false } = {}) {
+  let failed = 0;
+  let more = true;
+  while (more) {
+    const queue = await prisma.deletedFile.findMany({ take: PURGE_BATCH, skip: failed, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }] });
+    const removed: string[] = [];
+    for (const { id } of queue) {
+      try {
+        await removeBytes(id);
+        await removeBytes(previewKey(id));
+        removed.push(id);
+      } catch (err) {
+        console.error('Не удалось удалить файл', id, err);
+      }
     }
+    // deleteMany, а не delete: ту же порцию мог одновременно разобрать другой запрос
+    await prisma.deletedFile.deleteMany({ where: { id: { in: removed } } });
+    failed += queue.length - removed.length;
+    more = all && queue.length === PURGE_BATCH;
   }
 }
