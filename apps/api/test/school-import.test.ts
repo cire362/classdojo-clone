@@ -92,3 +92,16 @@ it('ошибки файла видны в плане, и импорт с ним�
   expect(wb.worksheets[0].getRow(1).values).toContain('Класс');
   expect(wb.worksheets[0].getRow(1).values).toContain('Параллель');
 });
+
+it('повтор логина в файле — ошибка плана, а подобранный логин не совпадает с указанным', async () => {
+  const school = await prisma.school.create({ data: { name: 'Колледж 8', kind: 'COLLEGE' } });
+  const director = await staff(school.id, 'DIRECTOR');
+  const tag = `imp${randomUUID().slice(0, 6)}`;
+  const preview = async (...rows: string[]) =>
+    (await upload(director, 'school-import/preview', ['Группа;Преподаватель;Логин преподавателя;ФИО', ...rows].join('\n'))).body;
+  const twice = await preview(`А-1;Анна Первая;${tag};Иван Петров`, `Б-1;Борис Второй;${tag};Пётр Иванов`);
+  expect(twice.errors).toMatchObject([{ line: 3, message: `Логин ${tag} указан и у преподавателя Анна Первая` }]);
+  const auto = await preview(`А-1;${tag};;Иван Петров`, `Б-1;Борис Второй;${tag};Пётр Иванов`);
+  expect(auto.errors).toEqual([]);
+  expect(auto.teachers).toEqual([{ name: tag, login: `${tag}2` }, { name: 'Борис Второй', login: tag }]);
+});

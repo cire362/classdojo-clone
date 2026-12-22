@@ -84,23 +84,30 @@ export async function addMaterial(
   const format = detectFormat(bytes, file.name);
   if (!format) throw new HttpError(415, 'Подходят Word, PDF, PowerPoint, Excel, OpenDocument, RTF, картинки JPEG и PNG и текст');
   const fileKey = `material-${randomUUID()}`;
-  await putBytes(fileKey, bytes);
-  let previewKey: string | null = null;
-  if (format.convert) {
-    const pdf = await toPdf(bytes, format.convert);
-    if (pdf) {
-      previewKey = `${fileKey}-preview.pdf`;
-      await putBytes(previewKey, pdf);
-    }
+  const pdf = format.convert ? await toPdf(bytes, format.convert) : null;
+  const previewKey = pdf ? `${fileKey}-preview.pdf` : null;
+  try {
+    await putBytes(fileKey, bytes);
+    if (pdf && previewKey) await putBytes(previewKey, pdf);
+    const created = await prisma.material.create({
+      data: {
+        schoolId, teacherId, ...data, title: data.title || file.name.replace(/\.[^.]+$/, ''),
+        name: file.name.slice(0, 200), mime: format.mime, kind: format.kind, size: bytes.length,
+        fileKey, convert: format.convert, previewKey,
+      },
+      include: { teacher: { select: { name: true } } },
+    });
+    return view(created, teacherId);
+  } catch (err) {
+    // Без строки в базе файл на диске никто бы уже не нашёл
+    await removeMaterialBytes({ fileKey, previewKey }).catch(console.error);
+    throw err;
   }
-  const created = await prisma.material.create({
-    data: {
-      schoolId, teacherId, ...data, title: data.title || file.name.replace(/\.[^.]+$/, ''),
-      name: file.name.slice(0, 200), mime: format.mime, kind: format.kind, size: bytes.length, fileKey, convert: format.convert, previewKey,
-    },
-    include: { teacher: { select: { name: true } } },
-  });
-  return view(created, teacherId);
+}
+
+async function removeMaterialBytes(m: { fileKey: string; previewKey: string | null }) {
+  await removeBytes(m.fileKey);
+  if (m.previewKey) await removeBytes(m.previewKey);
 }
 
 export async function updateMaterial(
@@ -117,8 +124,16 @@ export async function updateMaterial(
 export async function deleteMaterial(teacherId: string, schoolId: string, id: string) {
   const m = await ownMaterial(teacherId, schoolId, id);
   await prisma.material.delete({ where: { id } });
-  await removeBytes(m.fileKey);
-  if (m.previewKey) await removeBytes(m.previewKey);
+  await removeMaterialBytes(m);
+}
+
+/** Закрытые методички удалённого преподавателя больше никому не видны: коллеги видят только открытые */
+export async function purgeUnreachableMaterials() {
+  const rows = await prisma.material.findMany({ where: { teacherId: null, shared: false } });
+  for (const m of rows) {
+    await prisma.material.deleteMany({ where: { id: m.id } });
+    await removeMaterialBytes(m);
+  }
 }
 
 /**

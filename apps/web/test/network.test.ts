@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../src/lib/api';
-import { CancelledError, isRetryable, withRetry, type RetryStatus } from '../src/lib/network';
+import { api, ApiError } from '../src/lib/api';
+import { CancelledError, isRetryable, uploadForm, withRetry, type RetryStatus } from '../src/lib/network';
 
 function setOnline(value: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value });
@@ -78,5 +78,37 @@ describe('withRetry', () => {
     const promise = withRetry(async () => 'ok', { signal: controller.signal });
     controller.abort();
     await expect(promise).rejects.toBeInstanceOf(CancelledError);
+  });
+});
+
+describe('uploadForm', () => {
+  it('отменённая до отправки загрузка не уходит на сервер', async () => {
+    const send = vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(() => {});
+    const controller = new AbortController();
+    controller.abort();
+    await expect(uploadForm('/x', new FormData(), { signal: controller.signal })).rejects.toBeInstanceOf(CancelledError);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('api при плохой связи', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('обрыв посреди ответа и зависший сервер дают понятную русскую ошибку', async () => {
+    const broken = new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }), {
+      headers: { 'content-type': 'application/json' },
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(broken);
+    await expect(api('GET', '/x')).rejects.toMatchObject({ status: 0, message: 'Нет связи с сервером. Проверьте интернет' });
+    fetchMock.mockRejectedValueOnce(new DOMException('signal timed out', 'TimeoutError'));
+    await expect(api('GET', '/x')).rejects.toMatchObject({ status: 408, message: 'Сервер долго не отвечает. Попробуйте ещё раз' });
+  });
+
+  it('ограничено только время чтения: отправку данных не обрываем', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null));
+    await api('GET', '/x');
+    await api('POST', '/x', {});
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock.mock.calls[1][1]?.signal).toBeUndefined();
   });
 });

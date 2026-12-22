@@ -6,6 +6,7 @@ import {
   MegaphoneIcon, NotebookIcon, SparkleIcon, UsersThreeIcon,
 } from '@phosphor-icons/react';
 import { CardGridSkeleton, ErrorBox, Modal, Skeleton } from '../../../ui';
+import { useToast } from '../../../ui/Toast';
 import { exportUrl, longDate } from '../../../lib/files';
 import { pluralize, useLoad } from '../../../lib/hooks';
 import type { GroupCtx } from '../hooks/useGroup';
@@ -32,6 +33,7 @@ const HERO_TABS = ['rewards', 'world'];
 
 export function GroupShell() {
   const t = useTerms();
+  const toast = useToast();
   const { groupId } = useParams();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const location = useLocation();
@@ -81,8 +83,12 @@ export function GroupShell() {
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={async () => {
-                  await restoreGroup(data.group.id);
-                  await reload();
+                  try {
+                    await restoreGroup(data.group.id);
+                    await reload();
+                  } catch (err) {
+                    toast({ text: (err as Error).message, tone: 'error' });
+                  }
                 }}
               >
                 Вернуть из архива

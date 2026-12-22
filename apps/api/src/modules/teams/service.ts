@@ -1,6 +1,7 @@
 import type { Team } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
+import { lockGroup } from '../access/index.js';
 import { terms } from '../../platform/terms.js';
 import { cap } from '@heroes/shared/terms';
 
@@ -17,11 +18,15 @@ export function groupTeams(groupId: string): Promise<Team[]> {
 }
 
 export async function createTeam(groupId: string, name: string, color?: string) {
-  const count = await prisma.team.count({ where: { groupId } });
-  if (count >= MAX_TEAMS) throw new HttpError(400, `Команд может быть не больше ${MAX_TEAMS}`);
-  return prisma.team.create({
-    data: { groupId, name, color: color ?? TEAM_COLORS[count % TEAM_COLORS.length], sortOrder: count },
-    select: { id: true, name: true, color: true },
+  return prisma.$transaction(async (tx) => {
+    await lockGroup(tx, groupId);
+    const teams = await tx.team.findMany({ where: { groupId }, select: { color: true, sortOrder: true } });
+    if (teams.length >= MAX_TEAMS) throw new HttpError(400, `Команд может быть не больше ${MAX_TEAMS}`);
+    // Свободный цвет, а не по счёту: после удаления команды новая не повторит цвет соседней
+    const used = new Set(teams.map((t) => t.color));
+    const free = TEAM_COLORS.find((c) => !used.has(c)) ?? TEAM_COLORS[teams.length % TEAM_COLORS.length];
+    const sortOrder = Math.max(-1, ...teams.map((t) => t.sortOrder)) + 1;
+    return tx.team.create({ data: { groupId, name, color: color ?? free, sortOrder }, select: { id: true, name: true, color: true } });
   });
 }
 
@@ -45,7 +50,9 @@ export async function assignTeams(groupId: string, assignments: Record<string, s
   if (students.length !== Object.keys(assignments).length) throw notFound(`${cap(terms().student.one.nom)} не найден`);
   const teamIds = new Set(teams.map((t) => t.id));
   if (Object.values(assignments).some((t) => t !== null && !teamIds.has(t))) throw notFound('Команда не найдена');
+  const byTeam = new Map<string | null, string[]>();
+  for (const [studentId, teamId] of Object.entries(assignments)) byTeam.set(teamId, [...(byTeam.get(teamId) ?? []), studentId]);
   await prisma.$transaction(
-    Object.entries(assignments).map(([studentId, teamId]) => prisma.student.update({ where: { id: studentId }, data: { teamId } })),
+    [...byTeam].map(([teamId, ids]) => prisma.student.updateMany({ where: { groupId, id: { in: ids } }, data: { teamId } })),
   );
 }

@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { normalizeHero } from '@heroes/shared';
 import type { ClassCode, ClassRoster, LoginCard } from '@heroes/shared/api';
+import type { Prisma } from '../../generated/prisma/client';
 import { sha256 } from '../../platform/auth.js';
 import { prisma } from '../../platform/db.js';
 import { HttpError } from '../../platform/errors.js';
@@ -35,7 +36,8 @@ export async function issueLoginCards(groupId: string, studentIds?: string[]): P
 }
 
 /** Запрос, а не действие: выполняется в одной транзакции со сменой пароля */
-export const revokeLoginCard = (studentId: string) => prisma.loginCard.deleteMany({ where: { studentId } });
+export const revokeLoginCards = (studentIds: string[], db: Prisma.TransactionClient = prisma) =>
+  db.loginCard.deleteMany({ where: { studentId: { in: studentIds } } });
 
 /** Вход по карточке; возвращает id аккаунта ученика */
 export async function cardAccount(token: string): Promise<string> {

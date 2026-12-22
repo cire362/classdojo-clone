@@ -8,18 +8,6 @@ export type ThreadKey = { studentId: string; parentId: string | null };
 
 export const threadKey = (t: ThreadKey) => `${t.studentId}|${t.parentId ?? ''}`;
 
-/** Когда аккаунт последний раз открывал каждую ветку */
-export async function readTimes(accountId: string): Promise<Map<string, Date>> {
-  const [parents, students] = await Promise.all([
-    prisma.threadRead.findMany({ where: { accountId } }),
-    prisma.studentThreadRead.findMany({ where: { accountId } }),
-  ]);
-  return new Map([
-    ...parents.map((r): [string, Date] => [threadKey(r), r.readAt]),
-    ...students.map((r): [string, Date] => [threadKey({ studentId: r.studentId, parentId: null }), r.readAt]),
-  ]);
-}
-
 export async function markRead(accountId: string, { studentId, parentId }: ThreadKey, readAt: Date) {
   if (parentId) {
     await prisma.threadRead.upsert({
@@ -36,23 +24,27 @@ export async function markRead(accountId: string, { studentId, parentId }: Threa
   }
 }
 
-/** Новые сообщения в ветке от других участников после последнего просмотра */
-export function unreadIn(t: ThreadKey, accountId: string, readAt: Date | undefined, now: Date) {
-  return prisma.message.count({
-    where: {
-      studentId: t.studentId,
-      parentId: t.parentId,
-      senderId: { not: accountId },
-      createdAt: { lte: now, ...(readAt ? { gt: readAt } : {}) },
-    },
-  });
+/**
+ * Новые сообщения от других участников после последнего просмотра, по веткам. Один запрос на все ветки:
+ * счётчик в шапке обновляется каждую минуту, и отдельный запрос на каждого родителя заметно грузил бы базу
+ */
+export async function unreadByThread(accountId: string, threads: ThreadKey[], now: Date): Promise<Map<string, number>> {
+  if (!threads.length) return new Map();
+  const rows = await prisma.$queryRaw<(ThreadKey & { unread: number })[]>`
+    SELECT m."studentId", m."parentId", COUNT(*)::int AS "unread"
+    FROM "Message" m
+    LEFT JOIN "ThreadRead" p ON p."accountId" = ${accountId} AND p."studentId" = m."studentId" AND p."parentId" = m."parentId"
+    LEFT JOIN "StudentThreadRead" s ON m."parentId" IS NULL AND s."accountId" = ${accountId} AND s."studentId" = m."studentId"
+    WHERE m."studentId" = ANY(${[...new Set(threads.map((t) => t.studentId))]}::text[])
+      AND m."senderId" <> ${accountId}
+      AND m."createdAt" <= ${now}
+      AND m."createdAt" > COALESCE(p."readAt", s."readAt", '-infinity'::timestamp)
+    GROUP BY m."studentId", m."parentId"`;
+  return new Map(rows.map((r) => [threadKey(r), r.unread]));
 }
 
 /** Непрочитанные сообщения в ветках (для счётчика) */
 export async function unreadMessages(accountId: string, threads: ThreadKey[]): Promise<number> {
-  if (!threads.length) return 0;
-  const reads = await readTimes(accountId);
-  const now = new Date();
-  const counts = await Promise.all(threads.map((t) => unreadIn(t, accountId, reads.get(threadKey(t)), now)));
-  return counts.reduce((a, b) => a + b, 0);
+  const unread = await unreadByThread(accountId, threads, new Date());
+  return threads.reduce((sum, t) => sum + (unread.get(threadKey(t)) ?? 0), 0);
 }

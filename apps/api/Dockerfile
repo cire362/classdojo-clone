@@ -16,4 +16,4 @@ RUN npx prisma generate
 ENV NODE_ENV=production
 EXPOSE 3000
 # Миграции → идемпотентный seed → сервер
-CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts && exec npx tsx src/server.ts"]
+CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts && exec node --import tsx src/server.ts"]

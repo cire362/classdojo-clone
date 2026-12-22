@@ -36,6 +36,7 @@ export async function addSchoolReason(schoolId: string, data: Data): Promise<Sch
 
 export async function updateSchoolReason(schoolId: string, id: string, data: Data): Promise<SchoolReason[]> {
   await prisma.$transaction(async (tx) => {
+    await lockSchool(tx, schoolId);
     const { count } = await tx.schoolReason.updateMany({ where: { id, schoolId, archived: false }, data });
     if (!count) throw notFound('Причина не найдена');
     await tx.behaviorReason.updateMany({ where: { schoolReasonId: id, archived: false }, data });
@@ -46,6 +47,7 @@ export async function updateSchoolReason(schoolId: string, id: string, data: Dat
 /** Как и у причин группы: архив, чтобы история начислений сохранила названия */
 export async function archiveSchoolReason(schoolId: string, id: string): Promise<SchoolReason[]> {
   await prisma.$transaction(async (tx) => {
+    await lockSchool(tx, schoolId);
     const { count } = await tx.schoolReason.updateMany({ where: { id, schoolId, archived: false }, data: { archived: true } });
     if (!count) throw notFound('Причина не найдена');
     await tx.behaviorReason.updateMany({ where: { schoolReasonId: id }, data: { archived: true } });

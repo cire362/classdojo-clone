@@ -38,7 +38,9 @@ export async function buildPlan(schoolId: string, rows: ImportRow[]): Promise<Im
   const newDepartments = new Map<string, string>();
 
   const loginTaken = async (login: string) => !!(await prisma.account.findUnique({ where: { login }, select: { id: true } }));
-  const taken = new Set<string>();
+  // Логины, занятые самим файлом: указанные заранее, чтобы подобранный автоматически не совпал с одним из них
+  const taken = new Set(rows.flatMap((r) => (r.teacherLogin ? [r.teacherLogin] : [])));
+  const ownerOf = new Map<string, string>();
 
   for (const row of rows) {
     if (!row.group) {
@@ -75,9 +77,11 @@ export async function buildPlan(schoolId: string, rows: ImportRow[]): Promise<Im
             taken.add(candidate);
             if (!(await loginTaken(candidate))) login = candidate;
           }
-        } else if (!already && (await loginTaken(login))) {
-          errors.push({ line: row.line, message: `Логин ${login} уже занят` });
+        } else if (!already && (ownerOf.has(login) || (await loginTaken(login)))) {
+          const owner = ownerOf.get(login);
+          errors.push({ line: row.line, message: owner ? `Логин ${login} указан и у преподавателя ${owner}` : `Логин ${login} уже занят` });
         }
+        if (!already) ownerOf.set(login, row.teacher);
         newTeachers.set(key(row.teacher), { name: row.teacher, login });
         g.teacher = { name: row.teacher, login, exists: false };
       }

@@ -6,7 +6,7 @@ import { cap } from '@heroes/shared/terms';
 import { terms } from '../../platform/terms.js';
 import { groupsOf } from '../access/index.js';
 import { attachmentsOf, createBroadcast, createMessage, dropMessageFiles } from './attachments.service.js';
-import { markRead, readTimes, threadKey, unreadIn, type ThreadKey } from './reads.service.js';
+import { markRead, threadKey, unreadByThread, type ThreadKey } from './reads.service.js';
 
 /**
  * Сообщения о конкретном ученике. Ветка — пара (родитель, ученик): её видят все преподаватели группы и этот родитель.
@@ -14,6 +14,8 @@ import { markRead, readTimes, threadKey, unreadIn, type ThreadKey } from './read
  * Школьники в переписке не участвуют.
  */
 export const MAX_MESSAGE_LENGTH = 2000;
+/** Показываются последние сообщения ветки: старые из очень длинной переписки не вытесняют новые */
+const MAX_THREAD_MESSAGES = 500;
 
 /** Ветка, доступная преподавателю: ученик в его группе, родитель привязан к ученику */
 export async function teacherThread(teacherId: string, studentId: string, parentId: string): Promise<Omit<TeacherThread, 'messages'>> {
@@ -41,12 +43,13 @@ export async function threadMessages(
   teacherView = false,
 ): Promise<ChatMessage[]> {
   const now = new Date();
-  const messages = await prisma.message.findMany({
+  const latest = await prisma.message.findMany({
     where: { studentId, parentId, ...(teacherView ? {} : { createdAt: { lte: now } }) },
-    orderBy: { createdAt: 'asc' },
-    take: 500,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: MAX_THREAD_MESSAGES,
     include: { sender: { include: { teacher: { select: { name: true } } } } },
   });
+  const messages = latest.reverse();
   const filesOf = await attachmentsOf(messages);
   await markRead(accountId, { studentId, parentId }, now);
   const studentLabel = cap(terms().student.one.nom);
@@ -111,51 +114,34 @@ export async function broadcastMessage(groupId: string, senderId: string, messag
 /** Ветки для преподавателя: все переписки по ученикам его групп, новые сверху */
 export async function teacherThreads(teacherId: string, accountId: string): Promise<ThreadSummary[]> {
   const now = new Date();
-  const last = await prisma.message.groupBy({
-    by: ['studentId', 'parentId'],
-    where: { student: { group: groupsOf(teacherId) }, createdAt: { lte: now } },
-    _max: { createdAt: true },
+  const students = await prisma.student.findMany({ where: { group: groupsOf(teacherId) }, select: { id: true } });
+  // Последнее сообщение каждой ветки. Не distinct из Prisma: он отбирает строки в памяти и загрузил бы всю переписку
+  const latest = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT ON ("studentId", "parentId") id
+    FROM "Message"
+    WHERE "studentId" = ANY(${students.map((s) => s.id)}::text[]) AND "createdAt" <= ${now}
+    ORDER BY "studentId", "parentId", "createdAt" DESC, id DESC`;
+  const last = await prisma.message.findMany({
+    where: { id: { in: latest.map((m) => m.id) } },
+    select: {
+      studentId: true, parentId: true, text: true, createdAt: true,
+      student: { select: { name: true, group: { select: { name: true } }, parents: { select: { parentId: true } } } },
+      parent: { select: { account: { select: { login: true } } } },
+    },
   });
-  if (!last.length) return [];
-  const withParent = last.filter((l): l is typeof l & { parentId: string } => l.parentId !== null);
-  const [links, students, reads] = await Promise.all([
-    withParent.length
-      ? prisma.parentStudent.findMany({
-        where: { OR: withParent.map((l) => ({ studentId: l.studentId, parentId: l.parentId })) },
-        include: { parent: { include: { account: { select: { login: true } } } } },
-      })
-      : [],
-    prisma.student.findMany({
-      where: { id: { in: [...new Set(last.map((l) => l.studentId))] } },
-      select: { id: true, name: true, group: { select: { name: true } } },
-    }),
-    readTimes(accountId),
-  ]);
-  const studentOf = new Map(students.map((st) => [st.id, st]));
-  const rows = await Promise.all(
-    last.map(async (l) => {
-      const link = l.parentId ? links.find((x) => x.studentId === l.studentId && x.parentId === l.parentId) : null;
-      if (l.parentId && !link) return null; // родителя уже отвязали — переписка скрыта
-      const key: ThreadKey = { studentId: l.studentId, parentId: l.parentId };
-      const [lastMessage, unread] = await Promise.all([
-        prisma.message.findFirst({ where: { ...key, createdAt: { lte: now } }, orderBy: { createdAt: 'desc' } }),
-        unreadIn(key, accountId, reads.get(threadKey(key)), now),
-      ]);
-      const student = studentOf.get(l.studentId)!;
-      return {
-        studentId: l.studentId,
-        parentId: l.parentId,
-        studentName: student.name,
-        groupName: student.group.name,
-        parentLogin: link?.parent.account.login ?? null,
-        lastText: lastMessage!.text || 'Вложение',
-        lastAt: lastMessage!.createdAt,
-        unread,
-      };
-    }),
-  );
-  return rows
-    .filter((r) => r !== null)
-    .sort((a, b) => +b.lastAt - +a.lastAt)
-    .map((r) => ({ ...r, lastAt: r.lastAt.toISOString() }));
+  // Родителя уже отвязали — переписка скрыта
+  const shown = last.filter((m) => !m.parentId || m.student.parents.some((p) => p.parentId === m.parentId));
+  const unread = await unreadByThread(accountId, shown, now);
+  return shown
+    .sort((a, b) => +b.createdAt - +a.createdAt)
+    .map((m) => ({
+      studentId: m.studentId,
+      parentId: m.parentId,
+      studentName: m.student.name,
+      groupName: m.student.group.name,
+      parentLogin: m.parent?.account.login ?? null,
+      lastText: m.text || 'Вложение',
+      lastAt: m.createdAt.toISOString(),
+      unread: unread.get(threadKey(m)) ?? 0,
+    }));
 }

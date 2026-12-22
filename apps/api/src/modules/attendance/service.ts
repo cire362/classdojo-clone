@@ -83,13 +83,7 @@ export async function saveAttendance(params: {
   subjectId?: string | null;
   createdById: string;
 }) {
-  const students = await prisma.student.findMany({ where: { groupId: params.groupId }, select: { id: true } });
-  const groupIds = new Set(students.map((s) => s.id));
   const present = new Set(params.presentStudentIds);
-  for (const id of present) {
-    if (!groupIds.has(id)) throw new HttpError(404, `${cap(terms().student.one.nom)} не найден в группе`);
-  }
-
   // Баллы за урок в прошлом датируются днём урока (полдень), чтобы не попасть в «сегодня»
   // и в статистику не того периода
   const pointsAt =
@@ -99,6 +93,11 @@ export async function saveAttendance(params: {
 
   return prisma.$transaction(async (tx) => {
     await lockGroup(tx, params.groupId);
+    // Состав читается под блокировкой: ученик, переведённый в эту секунду, не останется без отметки
+    const students = await tx.student.findMany({ where: { groupId: params.groupId }, select: { id: true } });
+    const current = students.map((s) => s.id);
+    const known = new Set(current);
+    if ([...present].some((id) => !known.has(id))) throw new HttpError(404, `${cap(terms().student.one.nom)} не найден в группе`);
     const goal = await tx.classGoal.findUnique({ where: { groupId: params.groupId }, select: { id: true } });
     const reason = await attendanceReason(tx, params.groupId);
     const date = dbDate(params.date);
@@ -123,8 +122,12 @@ export async function saveAttendance(params: {
         ...(params.subjectId ? { subjectId: params.subjectId } : {}),
       },
     });
-    await tx.attendance.deleteMany({ where: { sessionId: session.id } });
-    await tx.pointEvent.deleteMany({ where: { attendanceSessionId: session.id } });
+    // Переотмечается нынешний состав. Отметки и баллы тех, кто уже перешёл в другую группу, остаются за ними
+    const own = { studentId: { in: current } };
+    await tx.attendance.deleteMany({ where: { sessionId: session.id, ...own } });
+    await tx.pointEvent.deleteMany({ where: { attendanceSessionId: session.id, ...own } });
+    const moved = await tx.attendance.count({ where: { sessionId: session.id } });
+    if (moved) await tx.attendanceSession.update({ where: { id: session.id }, data: { studentsTotal: students.length + moved } });
     await tx.attendance.createMany({
       data: students.map((s) => ({ sessionId: session.id, studentId: s.id, present: present.has(s.id) })),
     });

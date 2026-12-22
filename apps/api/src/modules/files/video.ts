@@ -27,7 +27,7 @@ function clearTimes(bytes: Uint8Array, at: number, length: number) {
 }
 
 export function stripVideoMetadata(source: Uint8Array): Uint8Array {
-  const bytes = Uint8Array.from(source);
+  const bytes = source.slice();
   const view = new DataView(bytes.buffer);
   let hasMovie = false;
 

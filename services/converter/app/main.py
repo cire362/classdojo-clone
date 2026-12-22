@@ -6,6 +6,7 @@
 """
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -14,7 +15,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ALLOWED = {'doc', 'docx', 'odt', 'rtf', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'}
 MAX_BYTES = int(os.environ.get('MAX_BYTES', str(25 * 1024 * 1024)))
 TIMEOUT = int(os.environ.get('CONVERT_TIMEOUT', '90'))
+# Сколько ждать своей очереди. Вместе с конвертацией меньше, чем ждёт API (120 с): за ответом уже никто не придёт
+QUEUE_TIMEOUT = int(os.environ.get('QUEUE_TIMEOUT', '25'))
 LOCK = threading.Lock()
+
+
+class Busy(Exception):
+    """Сервис занят другими документами"""
+
+
+def run(command: list[str], timeout: float):
+    """Запуск с ограничением времени. soffice — обёртка над soffice.bin: по таймауту завершается вся группа
+    процессов, иначе зависший LibreOffice остался бы в памяти"""
+    process = subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        code = process.wait(timeout=timeout)
+    except BaseException:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        raise
+    if code:
+        raise subprocess.CalledProcessError(code, command)
 
 
 def convert(data: bytes, extension: str) -> bytes:
@@ -26,12 +47,16 @@ def convert(data: bytes, extension: str) -> bytes:
             f.write(data)
         # Отдельный профиль на каждый запуск: зависший прошлый процесс не блокирует следующий
         profile = f'file://{workdir}/profile'
-        with LOCK:
-            subprocess.run(
+        if not LOCK.acquire(timeout=QUEUE_TIMEOUT):
+            raise Busy
+        try:
+            run(
                 ['soffice', f'-env:UserInstallation={profile}', '--headless', '--norestore', '--nologo',
                  '--convert-to', 'pdf', '--outdir', workdir, source],
-                check=True, timeout=TIMEOUT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                TIMEOUT,
             )
+        finally:
+            LOCK.release()
         with open(os.path.join(workdir, 'document.pdf'), 'rb') as f:
             return f.read()
     finally:
@@ -39,6 +64,9 @@ def convert(data: bytes, extension: str) -> bytes:
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Оборвавшееся соединение не держит поток вечно
+    timeout = 60
+
     def _send(self, status: int, body: bytes = b'', content_type: str = 'text/plain; charset=utf-8'):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
@@ -64,6 +92,8 @@ class Handler(BaseHTTPRequestHandler):
         data = self.rfile.read(length)
         try:
             pdf = convert(data, extension)
+        except Busy:
+            return self._send(503, 'Сервис занят, попробуйте позже'.encode())
         except (subprocess.SubprocessError, OSError):
             return self._send(422, 'Не удалось открыть документ'.encode())
         self._send(200, pdf, 'application/pdf')

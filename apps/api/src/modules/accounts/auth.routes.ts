@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  checkLoginRate, clientIp, createSession, destroySession, limitedCodeAttempt, loadUser, resetLoginRate, type AppEnv,
+  checkLoginRate, clientIp, destroySession, limitedCodeAttempt, limitedPasswordAttempt, loadUser, resetLoginRate, type AppEnv,
 } from '../../platform/auth.js';
 import { LOGIN_PATTERN } from '../../platform/credentials.js';
 import { parse } from '../../platform/errors.js';
 import { ensureVerified, joinSchool, previewJoin } from './join.service.js';
-import { NewPassword, accountView, checkCredentials } from './service.js';
+import { NewPassword, checkCredentials, signInAs } from './service.js';
 
 const LoginBody = z.object({
   login: z.string().trim().toLowerCase().min(1).max(64),
@@ -18,11 +18,10 @@ export const authRoutes = new Hono<AppEnv>()
     const { login, password } = parse(LoginBody, await c.req.json().catch(() => null));
     const rateKey = `${clientIp(c)}|${login}`;
     await checkLoginRate(rateKey);
-    const accountId = await checkCredentials(login, password);
+    const accountId = await limitedPasswordAttempt(c, () => checkCredentials(login, password));
     await resetLoginRate(rateKey);
     await ensureVerified(accountId);
-    await createSession(c, accountId);
-    return c.json({ user: await accountView(accountId) });
+    return c.json({ user: await signInAs(c, accountId) });
   })
   .post('/logout', async (c) => {
     await destroySession(c);

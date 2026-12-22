@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/platform/db.js';
 import { addDays, dateKey, localDayStart, startOfDay } from '../src/platform/dates.js';
@@ -70,4 +71,24 @@ describe('посещаемость за прошлую дату', () => {
     const sc = await a.studentCookie(0);
     expect((await call('GET', `/api/teacher/groups/${a.group.id}/attendance`, { cookie: sc })).status).toBe(403);
   });
+});
+
+it('Excel: пришедший в группу позже не считается прогульщиком, причина без служебного имени значка', async () => {
+  const t = await setupTeacher(['Ученик Один', 'Ученик Два']);
+  const [a, b] = t.students;
+  const date = daysAgo(2);
+  const mark = { date, presentStudentIds: [a.id], peopleOnPhoto: null, subtractedTeacher: false };
+  await call('POST', `/api/teacher/groups/${t.group.id}/attendance`, { cookie: t.cookie, body: mark });
+  await call('POST', `/api/teacher/groups/${t.group.id}/students`, { cookie: t.cookie, body: { names: ['Ученик Новый'] } });
+  await call('POST', `/api/teacher/groups/${t.group.id}/points`, {
+    cookie: t.cookie, body: { studentIds: [b.id], reasonId: t.plusReason.id },
+  });
+  const file = await call('GET', `/api/teacher/groups/${t.group.id}/stats.xlsx?from=${date}&to=${dateKey()}`, { cookie: t.cookie });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(file.body as ArrayBuffer);
+  const attendance = wb.getWorksheet('Посещаемость')!;
+  const marks = [2, 3, 4].map((n) => [attendance.getRow(n).getCell(1).value, attendance.getRow(n).getCell(2).value]);
+  expect(marks).toEqual([['Ученик Два', '✗'], ['Ученик Новый', '-'], ['Ученик Один', '✓']]);
+  const reasons = wb.getWorksheet('История')!.getColumn(3).values.slice(2);
+  expect(reasons).toEqual(expect.arrayContaining(['Посещение', t.plusReason.name]));
 });

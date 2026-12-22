@@ -1,9 +1,10 @@
 import { randomHero } from '@heroes/shared';
 import type { Credentials } from '@heroes/shared/api';
-import { prisma } from '../../platform/db.js';
-import { revokeLoginCard } from '../codes/index.js';
+import { LONG_TRANSACTION, prisma } from '../../platform/db.js';
+import { revokeLoginCards } from '../codes/index.js';
+import { lockGroup } from '../access/index.js';
 import { deleteOrphanParents } from '../parents/index.js';
-import { generatePassword, hashPassword, loginBase, pickLogin } from '../../platform/credentials.js';
+import { generatePassword, hashPassword, loginBase, pickLogin, withPickedLogins } from '../../platform/credentials.js';
 import { HttpError } from '../../platform/errors.js';
 import { previewImport } from './import.js';
 import { terms } from '../../platform/terms.js';
@@ -21,7 +22,9 @@ async function takenLogins(bases: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.login));
 }
 
-export async function createStudents(groupId: string, names: string[]): Promise<Credentials[]> {
+export const createStudents = (groupId: string, names: string[]) => withPickedLogins(() => insertStudents(groupId, names));
+
+async function insertStudents(groupId: string, names: string[]): Promise<Credentials[]> {
   const clean = names.map((n) => n.trim().replace(/\s+/g, ' ')).filter(Boolean);
   const bases = clean.map(loginBase);
   const taken = await takenLogins(bases);
@@ -35,18 +38,22 @@ export async function createStudents(groupId: string, names: string[]): Promise<
     }),
   );
 
-  const created = await prisma.$transaction(
-    prepared.map((p) =>
-      prisma.student.create({
+  const created = await prisma.$transaction(async (tx) => {
+    await lockGroup(tx, groupId);
+    if ((await tx.student.count({ where: { groupId } })) + prepared.length > MAX_GROUP_STUDENTS) throw new HttpError(400, fullGroup());
+    const students = [];
+    for (const p of prepared) {
+      students.push(await tx.student.create({
         data: {
           name: p.name,
           group: { connect: { id: groupId } },
           account: { create: { login: p.login, passwordHash: p.passwordHash, role: 'STUDENT' } },
           hero: { create: { parts: randomHero() } },
         },
-      }),
-    ),
-  );
+      }));
+    }
+    return students;
+  }, LONG_TRANSACTION);
   return created.map((s, i) => ({ id: s.id, name: s.name, login: prepared[i].login, password: prepared[i].password }));
 }
 
@@ -78,10 +85,12 @@ export async function updateStudent(studentId: string, data: { name?: string; no
  */
 export async function moveStudent(student: { id: string; groupId: string }, target: { id: string; name: string }) {
   if (target.id === student.groupId) throw new HttpError(400, `${cap(terms().student.one.nom)} уже в этой группе`);
-  const total = await prisma.student.count({ where: { groupId: target.id } });
-  if (total >= MAX_GROUP_STUDENTS) throw new HttpError(400, fullGroup());
-  // Команды принадлежат группе: в новой ученик начинает без команды
-  await prisma.student.update({ where: { id: student.id }, data: { groupId: target.id, teamId: null } });
+  await prisma.$transaction(async (tx) => {
+    await lockGroup(tx, target.id);
+    if ((await tx.student.count({ where: { groupId: target.id } })) >= MAX_GROUP_STUDENTS) throw new HttpError(400, fullGroup());
+    // Команды принадлежат группе: в новой ученик начинает без команды
+    await tx.student.update({ where: { id: student.id }, data: { groupId: target.id, teamId: null } });
+  });
   return { id: student.id, groupId: target.id, groupName: target.name };
 }
 
@@ -90,24 +99,38 @@ export async function resetGroupPasswords(groupId: string, studentIds?: string[]
   const students = await prisma.student.findMany({
     where: { groupId, ...(studentIds ? { id: { in: studentIds } } : {}) },
     orderBy: { name: 'asc' },
-    select: { id: true },
+    select: CREDENTIAL_FIELDS,
   });
-  const credentials = [];
-  for (const s of students) credentials.push(await resetStudentPassword(s.id));
-  return credentials;
+  return renewPasswords(students);
+}
+
+const CREDENTIAL_FIELDS = { id: true, name: true, accountId: true, account: { select: { login: true } } } as const;
+type CredentialOwner = { id: string; name: string; accountId: string; account: { login: string } };
+
+/**
+ * Пароли меняются у всех сразу или ни у кого: при сбое посередине часть новых паролей никто бы не увидел.
+ * Сессии и QR-карточки перестают работать: пароль меняют, когда вход ушёл в чужие руки
+ */
+async function renewPasswords(students: CredentialOwner[]): Promise<Credentials[]> {
+  const prepared = await Promise.all(students.map(async (student) => {
+    const password = generatePassword();
+    return { student, password, passwordHash: await hashPassword(password) };
+  }));
+  await prisma.$transaction(async (tx) => {
+    for (const { student, passwordHash } of prepared) {
+      await tx.account.update({ where: { id: student.accountId }, data: { passwordHash } });
+    }
+    await tx.session.deleteMany({ where: { accountId: { in: students.map((s) => s.accountId) } } });
+    await revokeLoginCards(students.map((s) => s.id), tx);
+  }, LONG_TRANSACTION);
+  return prepared.map(({ student, password }) => ({ id: student.id, name: student.name, login: student.account.login, password }));
 }
 
 /** Новый пароль для ученика; все его активные сессии и QR-карточка перестают работать */
 export async function resetStudentPassword(studentId: string): Promise<Credentials> {
-  const student = await prisma.student.findUniqueOrThrow({ where: { id: studentId }, include: { account: true } });
-  const password = generatePassword();
-  await prisma.$transaction([
-    prisma.account.update({ where: { id: student.accountId }, data: { passwordHash: await hashPassword(password) } }),
-    prisma.session.deleteMany({ where: { accountId: student.accountId } }),
-    // Пароль меняют, когда вход ушёл в чужие руки: карточка не должна его сохранять
-    revokeLoginCard(student.id),
-  ]);
-  return { id: student.id, name: student.name, login: student.account.login, password };
+  const student = await prisma.student.findUniqueOrThrow({ where: { id: studentId }, select: CREDENTIAL_FIELDS });
+  const [credentials] = await renewPasswords([student]);
+  return credentials;
 }
 
 export async function deleteStudent(studentId: string): Promise<void> {

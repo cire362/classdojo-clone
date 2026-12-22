@@ -18,6 +18,8 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
   useEffect(() => {
     if (data) setPresent(new Set(data.presentStudentIds));
   }, [data]);
+  // Пока отметки другой даты или занятия загружаются, на экране прежние: их нельзя записать в новый урок
+  const ready = data?.date === date && data.lesson === lesson;
   const everyone = groups.flatMap((g) => g.students.map((s) => s.id));
 
   function toggle(id: string) {
@@ -62,10 +64,12 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
             {LESSONS.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={() => setPresent(new Set(everyone))}>Все пришли</button>
+        <button type="button" className="btn btn-secondary" disabled={!ready} onClick={() => setPresent(new Set(everyone))}>
+          Все пришли
+        </button>
       </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {data && (
+      {ready && (
         <p className="text-sm text-ink-soft" role="status">
           {data.marked
             ? `Уже отмечено в ${data.marked} из ${groups.length} ${pluralize(groups.length, 'группы', 'групп', 'групп')}`
@@ -79,7 +83,7 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
             {g.students.map((s) => (
               <li key={s.id}>
                 <label className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
-                  <input type="checkbox" className="size-5" checked={present.has(s.id)} onChange={() => toggle(s.id)} />
+                  <input type="checkbox" className="size-5" disabled={!ready} checked={present.has(s.id)} onChange={() => toggle(s.id)} />
                   <span className="min-w-0 break-words">{s.name}</span>
                 </label>
               </li>
@@ -87,7 +91,7 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
           </ul>
         </fieldset>
       ))}
-      <button className="btn btn-primary" disabled={busy || !data} onClick={save}>Сохранить отметку</button>
+      <button className="btn btn-primary" disabled={busy || !ready} onClick={save}>Сохранить отметку</button>
     </section>
   );
 }

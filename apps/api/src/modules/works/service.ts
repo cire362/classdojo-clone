@@ -4,7 +4,7 @@ import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
 import { groupsOf, lockGroup } from '../access/index.js';
 import { addFileRows, fileView, prepareUpload, purgeDeletedFiles, writeUploads, type Upload } from '../files/index.js';
-import { addressOf, groupOfStudent, pickRecipient } from './recipients.service.js';
+import { addressOf, groupOfStudent, groupStaff, isMine, mineWhere, pickRecipient, type GroupStaff } from './recipients.service.js';
 
 /**
  * Работы учеников: ученик сдаёт текст и фото или PDF, преподаватель группы публикует работу или возвращает
@@ -42,18 +42,11 @@ function workView(w: LoadedWork, curatorId?: string): StudentWork {
   };
 }
 
-/** Работа «моя», если адресована мне; работу без адресата (преподавателя удалили) ждёт куратор */
-const isMine = (w: { recipientId: string | null }, teacherId: string, curatorId: string) =>
-  w.recipientId ? w.recipientId === teacherId : teacherId === curatorId;
-
-const groupWorkView = (teacherId: string, curatorId: string) => (w: LoadedWork): GroupWork => ({
-  ...workView(w, curatorId),
+const groupWorkView = (teacherId: string, staff: GroupStaff) => (w: LoadedWork): GroupWork => ({
+  ...workView(w, staff.curatorId),
   student: w.student,
-  mine: isMine(w, teacherId, curatorId),
+  mine: isMine(w, teacherId, staff),
 });
-
-const curatorOf = async (groupId: string) =>
-  (await prisma.group.findUniqueOrThrow({ where: { id: groupId }, select: { teacherId: true } })).teacherId;
 
 /** Работы для портфолио; ответы на задания живут в модуле assignments */
 const PORTFOLIO = { assignmentId: null };
@@ -69,9 +62,9 @@ export async function findWorks(
 /** Работы ученика для него самого. Открытый список отмечает решения увиденными */
 export async function ownWorks(studentId: string): Promise<StudentWork[]> {
   const where = { studentId, ...PORTFOLIO };
-  const [works, curatorId] = await Promise.all([
+  const [works, { curatorId }] = await Promise.all([
     prisma.studentWork.findMany({ where, orderBy: { createdAt: 'desc' }, include: INCLUDE }),
-    groupOfStudent(studentId).then(curatorOf),
+    groupOfStudent(studentId).then(groupStaff),
   ]);
   await prisma.studentWork.updateMany({ where: { ...where, decidedAt: { not: null }, seenAt: null }, data: { seenAt: new Date() } });
   return works.map((w) => workView(w, curatorId));
@@ -147,7 +140,7 @@ export async function deleteOwnWork(studentId: string, id: string) {
 
 /** Очередь преподавателя: ждущие проверки (старые сверху) и последние решённые; mine — адресованные ему */
 export async function groupWorks(groupId: string, teacherId: string): Promise<GroupWorks> {
-  const [pending, decided, curatorId] = await Promise.all([
+  const [pending, decided, staff] = await Promise.all([
     prisma.studentWork.findMany({
       where: { student: { groupId }, status: 'PENDING', ...PORTFOLIO },
       orderBy: { createdAt: 'asc' },
@@ -159,17 +152,16 @@ export async function groupWorks(groupId: string, teacherId: string): Promise<Gr
       take: DECIDED_SHOWN,
       include: INCLUDE,
     }),
-    curatorOf(groupId),
+    groupStaff(groupId),
   ]);
-  const view = groupWorkView(teacherId, curatorId);
+  const view = groupWorkView(teacherId, staff);
   return { pending: pending.map(view), decided: decided.map(view) };
 }
 
 /** Сколько работ ждёт этого преподавателя: адресованные ему, а куратора — ещё и оставшиеся без адресата */
 export async function pendingWorkCount(groupId: string, teacherId: string) {
-  const curatorId = await curatorOf(groupId);
-  const to = teacherId === curatorId ? { OR: [{ recipientId: teacherId }, { recipientId: null }] } : { recipientId: teacherId };
-  return prisma.studentWork.count({ where: { student: { groupId }, status: 'PENDING', ...PORTFOLIO, ...to } });
+  const mine = mineWhere(teacherId, await groupStaff(groupId));
+  return prisma.studentWork.count({ where: { student: { groupId }, status: 'PENDING', ...PORTFOLIO, ...mine } });
 }
 
 /** Решения, которых ученик ещё не видел: для счётчика в шапке */

@@ -7,6 +7,7 @@ import { useNews } from '../features/news';
 import { CountBadge, useNotifications } from '../features/notifications';
 import { pluralize } from '../lib/hooks';
 import { Skeleton } from '../ui';
+import { useToast } from '../ui/Toast';
 
 export function Logo({ compact = false, hideNameOnMobile = false }: { compact?: boolean; hideNameOnMobile?: boolean }) {
   return (
@@ -22,6 +23,7 @@ export function Logo({ compact = false, hideNameOnMobile = false }: { compact?: 
 export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const location = useLocation();
   const { news } = useNews();
   const { counts } = useNotifications();
@@ -161,8 +163,12 @@ export function AppLayout() {
               aria-label="Выйти"
               title="Выйти"
               onClick={async () => {
-                await logout();
-                navigate('/login');
+                try {
+                  await logout();
+                  navigate('/login');
+                } catch (err) {
+                  toast({ text: `Выйти не получилось. ${(err as Error).message}`, tone: 'error' });
+                }
               }}
             >
               <SignOutIcon size={22} />

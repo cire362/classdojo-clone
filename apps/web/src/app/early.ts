@@ -12,7 +12,9 @@ const early: EarlyMap = (w.__heroesEarly ??= new Map());
 
 function get(path: string) {
   if (early.has(path)) return;
-  early.set(path, { at: Date.now(), response: fetch(`/api${path}`, { credentials: 'same-origin' }).catch(() => null) });
+  // Предел тот же, что в api.ts: зависший запрос не должен держать страницу вечно
+  const init: RequestInit = { credentials: 'same-origin', signal: AbortSignal.timeout?.(30_000) };
+  early.set(path, { at: Date.now(), response: fetch(`/api${path}`, init).catch(() => null) });
 }
 
 function key(d: Date) {

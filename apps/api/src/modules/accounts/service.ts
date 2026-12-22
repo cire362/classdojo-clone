@@ -7,7 +7,7 @@ import {
   accountName,
   checkLoginRate,
   createSession,
-  destroySession,
+  dropSession,
   resetLoginRate,
   type AuthUser,
 } from '../../platform/auth.js';
@@ -41,9 +41,9 @@ export async function accountView(accountId: string): Promise<Me> {
   return { login: user.login, role: user.role, name: accountName(user), institution: accountInstitution(user), ...heroes };
 }
 
-/** Вход без пароля (QR, код, приглашение): прежняя сессия этого браузера закрывается */
+/** Вход любым способом: прежняя сессия этого браузера закрывается */
 export async function signInAs(c: Context, accountId: string): Promise<Me> {
-  await destroySession(c);
+  await dropSession(c);
   await createSession(c, accountId);
   return accountView(accountId);
 }

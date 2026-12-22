@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { AttendancePage } from '../src/pages/teacher/Attendance';
 import type { AttendanceDay } from '../src/lib/api';
+import { dateKey } from '../src/lib/hooks';
 import { groupData, renderInGroup } from './group-harness';
 
 vi.mock('../src/lib/api', async (orig) => ({ ...(await orig<typeof import('../src/lib/api')>()), api: vi.fn() }));
@@ -55,6 +56,26 @@ describe('отметка посещаемости', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByText(/сохранена/)).toBeInTheDocument();
     expect(lastSave()).toMatchObject({ presentStudentIds: ['s2'], lesson: 1 });
+  });
+
+  it('прежняя отметка ещё загружается: сверка дожидается её, а не ставит «все пришли»', async () => {
+    let answer!: (day: AttendanceDay) => void;
+    vi.mocked(api).mockImplementation(() => new Promise((resolve) => { answer = resolve as typeof answer; }));
+    const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
+    await user.click(await screen.findByRole('button', { name: 'Без фото' }));
+    expect(screen.queryByRole('heading', { name: /Отмечено/ })).not.toBeInTheDocument();
+    const session = { peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'] };
+    await act(async () => answer({ date: dateKey(), lesson: 1, lessons: [], session }));
+    expect(await screen.findByRole('heading', { name: 'Отмечено 1 из 2' })).toBeInTheDocument();
+  });
+
+  it('прежняя отметка не загрузилась: сверка не открывается, видна причина', async () => {
+    vi.mocked(api).mockRejectedValue(new Error('Нет связи с сервером'));
+    const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
+    expect(await screen.findByText('Нет связи с сервером')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Без фото' }));
+    expect(await screen.findByText('Нет связи с сервером')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Отмечено/ })).not.toBeInTheDocument();
   });
 
   it('архивная группа: отмечать нельзя', async () => {

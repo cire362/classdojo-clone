@@ -1,4 +1,5 @@
 import type { ClassEvent } from '@heroes/shared/api';
+import type { Prisma } from '../../generated/prisma/client';
 import { addDays, dbDate, dbDateKey, localDayStart } from '../../platform/dates.js';
 import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
@@ -47,34 +48,41 @@ function reminderText(data: EventData) {
 }
 
 /** Срок уже прошёл — напоминать незачем: запись вышла бы сразу и задним числом */
-async function reminderPost(groupId: string, teacherId: string, data: EventData) {
+async function reminderPost(tx: Prisma.TransactionClient, groupId: string, teacherId: string, data: EventData) {
   if (data.remindDays === null) return null;
   const at = addDays(localDayStart(data.date), -data.remindDays);
   at.setHours(REMINDER_HOUR);
-  return at > new Date() ? schedulePost(groupId, teacherId, reminderText(data), at) : null;
+  return at > new Date() ? schedulePost(tx, groupId, teacherId, reminderText(data), at) : null;
 }
 
 export async function createEvent(groupId: string, teacherId: string, data: EventData): Promise<ClassEvent> {
-  const reminderPostId = await reminderPost(groupId, teacherId, data);
-  return view(await prisma.classEvent.create({ data: { ...data, groupId, date: dbDate(data.date), reminderPostId } }));
+  // Событие и напоминание появляются вместе: напоминание без события нельзя было бы ни увидеть, ни отменить
+  return prisma.$transaction(async (tx) => {
+    const reminderPostId = await reminderPost(tx, groupId, teacherId, data);
+    return view(await tx.classEvent.create({ data: { ...data, groupId, date: dbDate(data.date), reminderPostId } }));
+  });
 }
 
-async function groupEvent(groupId: string, eventId: string) {
-  const event = await prisma.classEvent.findFirst({ where: { id: eventId, groupId } });
+/** Событие для правки или удаления, уже без прежнего напоминания. Блокировка: две правки сразу оставили бы два напоминания */
+async function openEvent(tx: Prisma.TransactionClient, groupId: string, eventId: string) {
+  await tx.$queryRaw`SELECT id FROM "ClassEvent" WHERE id = ${eventId} FOR UPDATE`;
+  const event = await tx.classEvent.findFirst({ where: { id: eventId, groupId } });
   if (!event) throw notFound('Событие не найдено');
-  return event;
+  if (event.reminderPostId) await dropScheduledPost(tx, event.reminderPostId);
 }
 
 /** Изменённое событие получает новое напоминание: прежнее содержало бы старую дату */
 export async function updateEvent(groupId: string, eventId: string, teacherId: string, data: EventData): Promise<ClassEvent> {
-  const event = await groupEvent(groupId, eventId);
-  if (event.reminderPostId) await dropScheduledPost(event.reminderPostId);
-  const reminderPostId = await reminderPost(groupId, teacherId, data);
-  return view(await prisma.classEvent.update({ where: { id: event.id }, data: { ...data, date: dbDate(data.date), reminderPostId } }));
+  return prisma.$transaction(async (tx) => {
+    await openEvent(tx, groupId, eventId);
+    const reminderPostId = await reminderPost(tx, groupId, teacherId, data);
+    return view(await tx.classEvent.update({ where: { id: eventId }, data: { ...data, date: dbDate(data.date), reminderPostId } }));
+  });
 }
 
 export async function deleteEvent(groupId: string, eventId: string) {
-  const event = await groupEvent(groupId, eventId);
-  if (event.reminderPostId) await dropScheduledPost(event.reminderPostId);
-  await prisma.classEvent.delete({ where: { id: event.id } });
+  await prisma.$transaction(async (tx) => {
+    await openEvent(tx, groupId, eventId);
+    await tx.classEvent.delete({ where: { id: eventId } });
+  });
 }

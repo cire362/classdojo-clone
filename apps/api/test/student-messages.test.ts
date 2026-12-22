@@ -66,3 +66,27 @@ it('чужие ветку студента не видят; в школе её �
   expect((await call('GET', '/api/student/messages', { cookie: await school.studentCookie(0) })).status).toBe(403);
   expect((await call('GET', `/api/teacher/students/${school.students[0].id}/messages`, { cookie: school.cookie })).status).toBe(404);
 });
+
+it('в очень длинной переписке видны последние сообщения, счётчики считаются по каждой ветке', async () => {
+  const t = await university();
+  const [masha, petya] = t.students;
+  const cookie = await t.studentCookie(0);
+  const { accountId } = await prisma.student.findUniqueOrThrow({ where: { id: masha.id } });
+  const start = Date.now() - 3600_000;
+  await prisma.message.createMany({
+    data: Array.from({ length: 510 }, (_, i) => ({
+      studentId: masha.id, senderId: accountId, text: `Сообщение ${i}`, createdAt: new Date(start + i * 1000),
+    })),
+  });
+  await call('POST', `/api/teacher/students/${petya.id}/messages`, { cookie: t.cookie, body: { text: 'Привет' } });
+
+  const threads = (await call('GET', '/api/teacher/messages', { cookie: t.cookie })).body;
+  expect(threads.map((r: { studentId: string; lastText: string; unread: number }) => [r.studentId, r.lastText, r.unread])).toEqual([
+    [petya.id, 'Привет', 0],
+    [masha.id, 'Сообщение 509', 510],
+  ]);
+  expect((await call('GET', '/api/notifications', { cookie: t.cookie })).body.messages).toBe(510);
+  const mine = (await call('GET', '/api/student/messages', { cookie })).body;
+  expect(mine).toHaveLength(500);
+  expect([mine[0].text, mine.at(-1).text]).toEqual(['Сообщение 10', 'Сообщение 509']);
+});

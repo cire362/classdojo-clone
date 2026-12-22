@@ -1,6 +1,7 @@
 import type { GroupTeacher, GroupTeachers } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
+import { lockGroup } from '../access/index.js';
 
 const MAX_CO_TEACHERS = 10;
 
@@ -36,15 +37,22 @@ export async function addCoTeacher(group: { id: string; teacherId: string }, log
   });
   if (!teacher) throw notFound('Преподаватель с таким логином не найден');
   if (teacher.id === group.teacherId) throw new HttpError(400, 'Это создатель группы');
-  const exists = await prisma.groupTeacher.findUnique({ where: { groupId_teacherId: { groupId: group.id, teacherId: teacher.id } } });
-  if (exists) throw new HttpError(409, 'Этот преподаватель уже в группе');
-  if ((await prisma.groupTeacher.count({ where: { groupId: group.id } })) >= MAX_CO_TEACHERS) {
-    throw new HttpError(400, `В группе может быть не больше ${MAX_CO_TEACHERS} соавторов`);
-  }
-  await prisma.groupTeacher.create({ data: { groupId: group.id, teacherId: teacher.id } });
+  await prisma.$transaction(async (tx) => {
+    await lockGroup(tx, group.id);
+    const exists = await tx.groupTeacher.findUnique({ where: { groupId_teacherId: { groupId: group.id, teacherId: teacher.id } } });
+    if (exists) throw new HttpError(409, 'Этот преподаватель уже в группе');
+    if ((await tx.groupTeacher.count({ where: { groupId: group.id } })) >= MAX_CO_TEACHERS) {
+      throw new HttpError(400, `В группе может быть не больше ${MAX_CO_TEACHERS} соавторов`);
+    }
+    await tx.groupTeacher.create({ data: { groupId: group.id, teacherId: teacher.id } });
+  });
 }
 
-export async function removeCoTeacher(groupId: string, teacherId: string) {
-  const { count } = await prisma.groupTeacher.deleteMany({ where: { groupId, teacherId } });
-  if (!count) throw notFound('Преподаватель не найден в группе');
+/** Дисциплины убранного преподавателя переходят создателю группы: иначе работы по ним уходили бы тому, кто их не увидит */
+export async function removeCoTeacher(group: { id: string; teacherId: string }, teacherId: string) {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.groupTeacher.deleteMany({ where: { groupId: group.id, teacherId } });
+    if (!count) throw notFound('Преподаватель не найден в группе');
+    await tx.groupSubject.updateMany({ where: { groupId: group.id, teacherId }, data: { teacherId: group.teacherId } });
+  });
 }

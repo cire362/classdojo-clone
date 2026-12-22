@@ -18,6 +18,16 @@ describe('заглушка при ошибке загрузки страницы
     expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
   });
 
+  it('ошибка самой страницы не выдаётся за пропавший интернет', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Crash = (): never => {
+      throw new TypeError("Cannot read properties of undefined (reading 'name')");
+    };
+    render(<ChunkErrorBoundary><Crash /></ChunkErrorBoundary>);
+    expect(screen.getByRole('alert')).toHaveTextContent('На странице произошла ошибка');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('интернет');
+  });
+
   it('переход на другую страницу сбрасывает ошибку', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { rerender } = render(

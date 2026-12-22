@@ -1,11 +1,13 @@
 import { levelForPoints, normalizeHero } from '@heroes/shared';
 import type { ParentAccess, ParentChild, ParentCredentials } from '@heroes/shared/api';
-import { prisma } from '../../platform/db.js';
-import { generatePassword, hashPassword, loginBase, pickLogin } from '../../platform/credentials.js';
+import type { Prisma } from '../../generated/prisma/client';
+import { LONG_TRANSACTION, prisma } from '../../platform/db.js';
+import { generatePassword, hashPassword, loginBase, pickLogin, withPickedLogins } from '../../platform/credentials.js';
 import { HttpError, notFound } from '../../platform/errors.js';
-import { groupsOf } from '../access/index.js';
+import { groupsOf, lockStudent } from '../access/index.js';
 import { unreadPosts } from '../feed/index.js';
 import { unreadMessages } from '../messages/index.js';
+import { earnedByStudent } from '../points/index.js';
 import { terms } from '../../platform/terms.js';
 
 /**
@@ -33,7 +35,15 @@ export async function freeParentLogins(names: string[]): Promise<string[]> {
   });
 }
 
-async function createParents(students: { id: string; name: string }[]): Promise<ParentCredentials[]> {
+const createParents = (students: { id: string; name: string }[]) => withPickedLogins(() => insertParents(students));
+
+/** Предел проверяется под блокировкой ученика: два преподавателя сразу его не обойдут */
+async function ensureRoom(tx: Prisma.TransactionClient, studentId: string) {
+  await lockStudent(tx, studentId);
+  if ((await tx.parentStudent.count({ where: { studentId } })) >= MAX_STUDENT_PARENTS) throw new HttpError(400, tooManyParents());
+}
+
+async function insertParents(students: { id: string; name: string }[]): Promise<ParentCredentials[]> {
   const logins = await freeParentLogins(students.map((s) => s.name));
   const prepared = await Promise.all(
     students.map(async (s, i) => {
@@ -41,16 +51,19 @@ async function createParents(students: { id: string; name: string }[]): Promise<
       return { student: s, login: logins[i], password, passwordHash: await hashPassword(password) };
     }),
   );
-  const created = await prisma.$transaction(
-    prepared.map((p) =>
-      prisma.parent.create({
+  const created = await prisma.$transaction(async (tx) => {
+    const parents = [];
+    for (const p of prepared) {
+      await ensureRoom(tx, p.student.id);
+      parents.push(await tx.parent.create({
         data: {
           account: { create: { login: p.login, passwordHash: p.passwordHash, role: 'PARENT' } },
           children: { create: { studentId: p.student.id } },
         },
-      }),
-    ),
-  );
+      }));
+    }
+    return parents;
+  }, LONG_TRANSACTION);
   return created.map((parent, i) => ({
     parentId: parent.id,
     studentId: prepared[i].student.id,
@@ -62,9 +75,6 @@ async function createParents(students: { id: string; name: string }[]): Promise<
 
 /** Вход родителя для одного ученика: не больше четырёх на ученика */
 export async function issueParent(student: { id: string; name: string }): Promise<ParentCredentials> {
-  if ((await prisma.parentStudent.count({ where: { studentId: student.id } })) >= MAX_STUDENT_PARENTS) {
-    throw new HttpError(400, tooManyParents());
-  }
   const [credentials] = await createParents([student]);
   return credentials;
 }
@@ -119,11 +129,15 @@ async function teacherParent(teacherId: string, where: { id: string } | { login:
 /** Привязать уже выданный родительский вход ещё к одному ребёнку (брат или сестра) */
 export async function linkParent(teacherId: string, studentId: string, login: string) {
   const parent = await teacherParent(teacherId, { login: login.trim().toLowerCase() });
-  const exists = await prisma.parentStudent.findUnique({ where: { parentId_studentId: { parentId: parent.id, studentId } } });
-  if (exists) throw new HttpError(409, `Этот родитель уже привязан к ${terms().student.one.dat}`);
-  const count = await prisma.parentStudent.count({ where: { parentId: parent.id } });
-  if (count >= MAX_PARENT_CHILDREN) throw new HttpError(400, TOO_MANY_CHILDREN);
-  await prisma.parentStudent.create({ data: { parentId: parent.id, studentId } });
+  await prisma.$transaction(async (tx) => {
+    await lockStudent(tx, studentId);
+    const exists = await tx.parentStudent.findUnique({ where: { parentId_studentId: { parentId: parent.id, studentId } } });
+    if (exists) throw new HttpError(409, `Этот родитель уже привязан к ${terms().student.one.dat}`);
+    await ensureRoom(tx, studentId);
+    const count = await tx.parentStudent.count({ where: { parentId: parent.id } });
+    if (count >= MAX_PARENT_CHILDREN) throw new HttpError(400, TOO_MANY_CHILDREN);
+    await tx.parentStudent.create({ data: { parentId: parent.id, studentId } });
+  });
 }
 
 /** Отвязать родителя от ученика. Если детей у родителя не осталось — его вход удаляется */
@@ -136,8 +150,8 @@ export async function unlinkParent(teacherId: string, studentId: string, parentI
 }
 
 /** Удаляет входы родителей, у которых не осталось детей (после удаления учеников или группы) */
-export function deleteOrphanParents() {
-  return prisma.account.deleteMany({ where: { role: 'PARENT', parent: { children: { none: {} } } } });
+export function deleteOrphanParents(db: Prisma.TransactionClient = prisma) {
+  return db.account.deleteMany({ where: { role: 'PARENT', parent: { children: { none: {} } } } });
 }
 
 /** Новый пароль родителю; все его сессии завершаются */
@@ -161,12 +175,12 @@ export async function parentChildren(parentId: string, accountId: string): Promi
         include: {
           hero: true,
           group: { select: { name: true, heroes: true } },
-          pointEvents: { where: { value: { gt: 0 } }, select: { value: true } },
         },
       },
     },
     orderBy: { student: { name: 'asc' } },
   });
+  const earned = await earnedByStudent(links.map((l) => l.studentId));
   return Promise.all(
     links.map(async ({ student: s }) => ({
       id: s.id,
@@ -174,7 +188,7 @@ export async function parentChildren(parentId: string, accountId: string): Promi
       groupId: s.groupId,
       groupName: s.group.name,
       hero: { name: s.hero?.name ?? '', parts: normalizeHero(s.hero?.parts) },
-      level: levelForPoints(s.pointEvents.reduce((sum, e) => sum + e.value, 0)).level,
+      level: levelForPoints(earned.get(s.id) ?? 0).level,
       heroes: s.group.heroes,
       unread: {
         messages: await unreadMessages(accountId, [{ studentId: s.id, parentId }]),

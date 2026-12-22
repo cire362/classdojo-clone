@@ -10,8 +10,9 @@ import { useTerms } from '../../auth';
 export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
   const t = useTerms();
   const {
-    data, phase, preview, error, date, setDate, setLesson, confirmDelete, setConfirmDelete, photoRef, abortRef, upload, statusRef,
-    cameraInput, galleryInput, day, lessons, currentLesson, nextLesson, multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile,
+    data, phase, preview, error, loadError, reloadDay, date, setDate, setLesson, confirmDelete, setConfirmDelete,
+    photoRef, abortRef, upload, statusRef, cameraInput, galleryInput, day, lessons, currentLesson, nextLesson,
+    multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile,
   } = flow;
   return (
     <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -118,6 +119,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
             </div>
           </div>
         </Modal>
+        {loadError && !error && <ErrorBox message={loadError} onRetry={() => void reloadDay()} />}
         <div ref={statusRef} className="scroll-mb-6 space-y-5">
         {error && (
           <div className="space-y-2">

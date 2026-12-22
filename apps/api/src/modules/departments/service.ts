@@ -1,6 +1,7 @@
 import type { Department } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
+import { lockSchool } from '../access/index.js';
 
 /**
  * Подразделения колледжа или вуза: отделение, факультет или институт, а внутри факультета — кафедры.
@@ -42,13 +43,17 @@ export async function updateDepartment(schoolId: string, id: string, data: { nam
  * незаметно получил бы права на всё учреждение. Группы остаются, только без подразделения
  */
 export async function deleteDepartment(schoolId: string, id: string) {
-  const current = await prisma.department.findFirst({
-    where: { id, schoolId },
-    select: { _count: { select: { children: true, admins: true } } },
+  await prisma.$transaction(async (tx) => {
+    // Закрепление сотрудника идёт под той же блокировкой: оно не проскочит между проверкой и удалением
+    await lockSchool(tx, schoolId);
+    const current = await tx.department.findFirst({
+      where: { id, schoolId },
+      select: { _count: { select: { children: true, admins: true } } },
+    });
+    if (!current) throw notFound('Подразделение не найдено');
+    if (current._count.children) throw new HttpError(409, 'Сначала удалите или перенесите вложенные подразделения');
+    if (current._count.admins) throw new HttpError(409, 'К подразделению закреплены сотрудники: сначала перенесите их');
+    await tx.department.delete({ where: { id } });
   });
-  if (!current) throw notFound('Подразделение не найдено');
-  if (current._count.children) throw new HttpError(409, 'Сначала удалите или перенесите вложенные подразделения');
-  if (current._count.admins) throw new HttpError(409, 'К подразделению закреплены сотрудники: сначала перенесите их');
-  await prisma.department.delete({ where: { id } });
   return schoolDepartments(schoolId);
 }
