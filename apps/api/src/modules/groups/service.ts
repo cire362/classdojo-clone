@@ -1,6 +1,6 @@
 import { normalizeHero } from '@heroes/shared';
 import type { GroupDetails, GroupListItem } from '@heroes/shared/api';
-import { prisma } from '../../platform/db.js';
+import { LONG_TRANSACTION, prisma } from '../../platform/db.js';
 import { env } from '../../platform/env.js';
 import { groupsOf } from '../access/index.js';
 import { todayAttendance } from '../attendance/index.js';
@@ -141,11 +141,15 @@ export async function restoreGroup(groupId: string) {
   return { id: groupId, archivedAt: null };
 }
 
+/**
+ * Состав читается внутри транзакции: переведённый в последний момент ученик не потеряет вход вместе с чужой группой.
+ * lockGroup не подходит: удалить можно и архивную группу
+ */
 export async function deleteGroup(groupId: string) {
-  const students = await prisma.student.findMany({ where: { groupId }, select: { accountId: true } });
-  await prisma.$transaction([
-    prisma.account.deleteMany({ where: { id: { in: students.map((s) => s.accountId) } } }),
-    prisma.group.delete({ where: { id: groupId } }),
-    deleteOrphanParents(),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Group" WHERE id = ${groupId} FOR UPDATE`;
+    await tx.account.deleteMany({ where: { student: { groupId } } });
+    await tx.group.delete({ where: { id: groupId } });
+    await deleteOrphanParents(tx);
+  }, LONG_TRANSACTION);
 }

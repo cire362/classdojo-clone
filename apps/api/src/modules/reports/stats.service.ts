@@ -42,11 +42,16 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
   const minusMap = new Map(minus.map((r) => [r.studentId, -(r._sum.value ?? 0)]));
   const allMap = new Map(allTimeEarned.map((r) => [r.studentId, r._sum.value ?? 0]));
 
+  const attendance = new Map<string, { marked: number; attended: number }>();
+  for (const { studentId, present } of sessions.flatMap((ses) => ses.records)) {
+    const a = attendance.get(studentId) ?? { marked: 0, attended: 0 };
+    attendance.set(studentId, { marked: a.marked + 1, attended: a.attended + (present ? 1 : 0) });
+  }
+
   const rows = students.map((s) => {
     const earned = plusMap.get(s.id) ?? 0;
     const lost = minusMap.get(s.id) ?? 0;
-    const marked = sessions.filter((ses) => ses.records.some((r) => r.studentId === s.id));
-    const attended = marked.filter((ses) => ses.records.some((r) => r.studentId === s.id && r.present)).length;
+    const { marked, attended } = attendance.get(s.id) ?? { marked: 0, attended: 0 };
     return {
       id: s.id,
       name: s.name,
@@ -56,8 +61,8 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
       net: earned - lost,
       level: levelForPoints(allMap.get(s.id) ?? 0).level,
       attended,
-      sessions: marked.length,
-      attendanceRate: marked.length ? attended / marked.length : null,
+      sessions: marked,
+      attendanceRate: marked ? attended / marked : null,
     };
   });
 
@@ -144,8 +149,14 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
     (perDay.get(s.date) ?? 0) > 1 || s.lesson > 1 ? `${fmtDate(s.date)}, ${s.lesson}-й урок` : fmtDate(s.date);
   attHead.values = [cap(terms().student.one.nom), ...stats.sessions.map(sessionLabel), 'Итого'];
   styleHeader(attHead);
+  // Ученика не было в списке урока (пришёл в группу позже): это не пропуск, итог его тоже не считает
+  const records = await prisma.attendance.findMany({
+    where: { sessionId: { in: stats.sessions.map((ses) => ses.id) } }, select: { sessionId: true, studentId: true, present: true },
+  });
+  const presence = new Map(records.map((r) => [`${r.sessionId}|${r.studentId}`, r.present]));
+  const mark = (present: boolean | undefined) => (present === undefined ? '-' : present ? '✓' : '✗');
   for (const s of stats.students) {
-    const marks = stats.sessions.map((ses) => (ses.present.includes(s.id) ? '✓' : '✗'));
+    const marks = stats.sessions.map((ses) => mark(presence.get(`${ses.id}|${s.id}`)));
     const row = att.addRow([s.name, ...marks, s.sessions ? `${s.attended}/${s.sessions}` : '-']);
     row.eachCell((cell, col) => {
       if (col > 1) cell.alignment = { horizontal: 'center' };
@@ -168,7 +179,7 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
   for (const e of events) {
     // Excel не знает о часовых поясах — записываем «настенное» локальное время
     const local = new Date(e.createdAt.getTime() - e.createdAt.getTimezoneOffset() * 60_000);
-    const row = hist.addRow([local, e.student.name, `${e.emoji} ${e.reasonName}`, e.value]);
+    const row = hist.addRow([local, e.student.name, e.reasonName, e.value]);
     row.getCell(1).numFmt = 'dd.mm.yyyy hh:mm';
     row.getCell(4).font = { color: { argb: e.value > 0 ? 'FF2A9D55' : 'FFE63946' }, bold: true };
   }

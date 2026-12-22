@@ -1,5 +1,6 @@
 import { hash, verify } from '@node-rs/argon2';
 import { randomInt } from 'node:crypto';
+import { HttpError, isUniqueViolation } from './errors.js';
 
 /** Логин преподавателя или администратора, заданный вручную */
 export const LOGIN_PATTERN = /^[a-z0-9._-]{3,64}$/;
@@ -57,6 +58,24 @@ export function loginBase(name: string): string {
   if (!words.length) return 'hero';
   const first = words[0].slice(0, 16);
   return words[1] ? `${first}.${words[1][0]}` : first;
+}
+
+/** Каждый повтор уступает логин одному из соперников, поэтому попыток больше, чем бывает одновременных запросов */
+const LOGIN_ATTEMPTS = 8;
+
+/**
+ * Создание входов с подобранными логинами. Между подбором и записью логин мог занять параллельный запрос:
+ * тогда run подбирает логины заново, а не отвечает ошибкой сервера
+ */
+export async function withPickedLogins<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      if (attempt >= LOGIN_ATTEMPTS) throw new HttpError(409, 'Не получилось подобрать логин. Попробуйте ещё раз');
+    }
+  }
 }
 
 /** Подбирает свободный логин: masha.i, masha.i2, masha.i3 … */

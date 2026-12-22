@@ -90,6 +90,7 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([accountId])
+  @@index([expiresAt])
 }
 
 /// Администратор управляет преподавателями и видит группы всей установки (одна школа).
@@ -150,6 +151,7 @@ model GroupSubject {
 
   @@unique([groupId, subjectId])
   @@index([teacherId])
+  @@index([subjectId])
 }
 
 /// Поток преподавателя: занятие (лекция) сразу для нескольких групп
@@ -164,6 +166,7 @@ model Stream {
   groups    StreamGroup[]
 
   @@index([teacherId])
+  @@index([subjectId])
 }
 
 model StreamGroup {
@@ -254,6 +257,7 @@ model SchoolMessage {
   files      StoredFile[]
 
   @@index([threadId, createdAt])
+  @@index([senderId])
 }
 
 /// Запись ленты школы от директора или завуча. Видят администрация, преподаватели школы и родители её учеников
@@ -272,6 +276,7 @@ model SchoolPost {
   files      StoredFile[]
 
   @@index([schoolId, createdAt])
+  @@index([authorId])
 }
 
 /// До какого момента аккаунт прочитал ленту школы
@@ -380,6 +385,7 @@ model Group {
   reports    ContentReport[]
   moderation ModerationAction[]
   assignments Assignment[]
+  @@index([departmentId])
 }
 
 /// Соавтор группы: ведёт уроки, отметку, учеников и родителей наравне с владельцем.
@@ -436,6 +442,7 @@ model Student {
   files      StoredFile[]
 
   @@index([groupId])
+  @@index([teamId])
 }
 
 /// Родитель: аккаунт создаёт преподаватель (регистрации нет). Один родитель может быть
@@ -604,6 +611,7 @@ model BehaviorReason {
 
   @@index([groupId])
   @@unique([groupId, schoolReasonId])
+  @@index([schoolReasonId])
 }
 
 model PointEvent {
@@ -639,6 +647,9 @@ model PointEvent {
   @@index([studentId, createdAt])
   @@index([classGoalId])
   @@index([attendanceSessionId])
+  @@index([awardedById])
+  @@index([reasonId])
+  @@index([subjectId])
 }
 
 model AttendanceSession {
@@ -668,6 +679,7 @@ model AttendanceSession {
 
   @@unique([groupId, date, lessonNumber])
   @@index([classGoalId])
+  @@index([subjectId])
 }
 
 model Attendance {
@@ -713,6 +725,7 @@ model Post {
   files     StoredFile[]
 
   @@index([groupId, createdAt])
+  @@index([authorId])
 }
 
 /// Реакция аккаунта на запись: одна на запись, повторный выбор заменяет
@@ -724,6 +737,7 @@ model PostReaction {
   kind      String
 
   @@id([postId, accountId])
+  @@index([accountId])
 }
 
 /// Комментарий родителя или преподавателя; подпись сохраняется при написании
@@ -740,6 +754,7 @@ model PostComment {
   reports    ContentReport[]
 
   @@index([postId, createdAt])
+  @@index([accountId])
 }
 
 /// Жалоба родителя на запись ленты или комментарий. Открыта, пока преподаватель её не разобрал
@@ -793,6 +808,7 @@ model FeedRead {
   readAt    DateTime
 
   @@id([accountId, groupId])
+  @@index([groupId])
 }
 
 /// Переписка родителя с преподавателями группы о конкретном ребёнке: ветка = (родитель, ученик)
@@ -815,6 +831,7 @@ model Message {
   @@index([studentId, parentId, createdAt])
   @@index([parentId])
   @@index([broadcastId])
+  @@index([senderId])
 }
 
 /// Прочтение ветки студента с преподавателями: у неё нет родителя, поэтому отдельно от ThreadRead
@@ -839,6 +856,8 @@ model ThreadRead {
   readAt    DateTime
 
   @@id([accountId, studentId, parentId])
+  @@index([parentId])
+  @@index([studentId])
 }
 
 /// Портфолио: достижения ученика, которые записывает преподаватель (олимпиада, проект, выступление)
@@ -855,6 +874,7 @@ model PortfolioItem {
   createdAt   DateTime @default(now())
 
   @@index([studentId, createdAt])
+  @@index([createdById])
 }
 
 /// Награда в магазине группы: ученик тратит на неё баллы
@@ -913,6 +933,8 @@ model StudentWork {
   @@index([status])
   @@index([assignmentId])
   @@index([recipientId, status])
+  @@index([decidedById])
+  @@index([subjectId])
 }
 
 /// Задание группе: всему классу, команде или выбранным ученикам. Кому выдано — снимок в AssignmentStudent
@@ -934,6 +956,7 @@ model Assignment {
   works       StudentWork[]
 
   @@index([groupId, createdAt])
+  @@index([createdById])
 }
 
 model AssignmentStudent {
@@ -972,6 +995,8 @@ model RewardRequest {
   decidedBy   Account?     @relation("DecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
 
   @@index([studentId, status, decidedAt])
+  @@index([decidedById])
+  @@index([rewardId])
 }
 
 /// Команда для командного режима на уроке

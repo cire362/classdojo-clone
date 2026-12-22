@@ -164,15 +164,14 @@ export async function createPost(groupId: string, viewer: Viewer, text: string, 
 }
 
 /** Запись ленты в будущем: напоминание календаря выйдет само */
-export async function schedulePost(groupId: string, authorId: string, text: string, at: Date) {
-  const post = await prisma.post.create({ data: { groupId, authorId, text, createdAt: at }, select: { id: true } });
+export async function schedulePost(tx: Prisma.TransactionClient, groupId: string, authorId: string, text: string, at: Date) {
+  const post = await tx.post.create({ data: { groupId, authorId, text, createdAt: at }, select: { id: true } });
   return post.id;
 }
 
 /** Снимает запись, только пока она не вышла: вышедшую уже могли прочитать */
-export async function dropScheduledPost(postId: string) {
-  await prisma.post.deleteMany({ where: { id: postId, createdAt: { gt: new Date() } } });
-  await purgeDeletedFiles();
+export async function dropScheduledPost(tx: Prisma.TransactionClient, postId: string) {
+  await tx.post.deleteMany({ where: { id: postId, createdAt: { gt: new Date() } } });
 }
 
 /** Закрепить запись может любой преподаватель группы. Лимит проверяется в транзакции с блокировкой группы */
@@ -206,15 +205,11 @@ export async function deletePost(teacherId: string, actor: Actor, postId: string
 /** Сколько новых записей в лентах групп с момента последнего просмотра */
 export async function unreadPosts(accountId: string, groupIds: string[]): Promise<number> {
   if (!groupIds.length) return 0;
-  const reads = await prisma.feedRead.findMany({ where: { accountId, groupId: { in: groupIds } } });
-  const readAt = new Map(reads.map((r) => [r.groupId, r.readAt]));
-  const now = new Date();
-  const counts = await Promise.all(
-    groupIds.map((groupId) =>
-      prisma.post.count({
-        where: { groupId, hiddenAt: null, createdAt: { lte: now, ...(readAt.has(groupId) ? { gt: readAt.get(groupId)! } : {}) } },
-      }),
-    ),
-  );
-  return counts.reduce((a, b) => a + b, 0);
+  const [row] = await prisma.$queryRaw<{ unread: number }[]>`
+    SELECT COUNT(*)::int AS "unread"
+    FROM "Post" p
+    LEFT JOIN "FeedRead" r ON r."accountId" = ${accountId} AND r."groupId" = p."groupId"
+    WHERE p."groupId" = ANY(${groupIds}::text[]) AND p."hiddenAt" IS NULL
+      AND p."createdAt" <= ${new Date()} AND p."createdAt" > COALESCE(r."readAt", '-infinity'::timestamp)`;
+  return row.unread;
 }

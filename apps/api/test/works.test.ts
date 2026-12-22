@@ -163,4 +163,14 @@ it('студент выбирает преподавателя группы: к�
   expect((await queue(curator, physicist.cookie)).body.pending).toHaveLength(3);
   const counter = async (cookie: string) => (await call('GET', `/api/teacher/groups/${curator.group.id}`, { cookie })).body.pendingWorks;
   expect([await counter(curator.cookie), await counter(physicist.cookie)]).toEqual([1, 1]);
+
+  // Преподаватели ушли из группы: их работы ждёт куратор, а дисциплина переходит ему и не ведёт к чужому человеку
+  for (const { teacher } of [physicist, colleague]) {
+    await call('DELETE', `/api/teacher/groups/${curator.group.id}/teachers/${teacher.id}`, { cookie: curator.cookie });
+  }
+  expect((await mine(curator.cookie)).sort()).toEqual(['Лабораторная', 'Реферат', 'Эссе']);
+  expect(await counter(curator.cookie)).toBe(3);
+  const left = (await call('GET', '/api/student/works/recipients', { cookie: masha })).body;
+  expect(left.map((r: { teacher: string; subject: string | null }) => [r.teacher, r.subject]))
+    .toEqual([['Анна Куратор', null], ['Анна Куратор', 'Физика']]);
 });

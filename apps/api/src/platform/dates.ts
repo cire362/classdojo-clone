@@ -31,8 +31,11 @@ export function dateKey(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Существующий день: «2026-02-31» JavaScript молча превратил бы в 3 марта */
 export function isDateKey(s: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const day = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(+day) && day.toISOString().slice(0, 10) === s;
 }
 
 /** Значение для колонки @db.Date (полночь UTC указанного дня) */

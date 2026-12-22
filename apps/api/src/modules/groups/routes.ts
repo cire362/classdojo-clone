@@ -54,6 +54,6 @@ export const groupRoutes = new Hono<AppEnv>()
     const group = await teacherGroup(user, c.req.param('id'));
     const teacherId = c.req.param('teacherId');
     if (!group.isOwner && teacherId !== user.teacherId) throw new HttpError(403, OWNER_ONLY_MESSAGE);
-    await removeCoTeacher(group.id, teacherId);
+    await removeCoTeacher(group, teacherId);
     return c.json({ ok: true });
   });

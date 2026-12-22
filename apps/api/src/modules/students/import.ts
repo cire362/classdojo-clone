@@ -82,7 +82,8 @@ async function parseXlsx(buf: Uint8Array): Promise<{ rows: Row[]; sheet: string 
 
 /** Ищем колонку с именами: по заголовку, иначе по содержимому */
 function extractNames(rows: Row[]): { names: string[]; column: string } {
-  const width = Math.max(0, ...rows.map((r) => r.length));
+  // reduce, а не Math.max(...rows): сотни тысяч строк переполнили бы стек
+  const width = rows.reduce((max, r) => Math.max(max, r.length), 0);
   for (let h = 0; h < Math.min(rows.length, 10); h++) {
     const header = rows[h];
     const last = header.findIndex((c) => LAST_HEADER.test(c));

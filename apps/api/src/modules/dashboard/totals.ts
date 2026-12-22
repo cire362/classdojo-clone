@@ -46,14 +46,19 @@ export async function groupTotals(ids: string[], from: string, to: string): Prom
     }),
   ]);
   const perGroup = new Map(ids.map((id) => [id, { ...empty(), groups: 1 }]));
-  const groupOf = new Map(students.map((s) => [s.id, s.groupId]));
+  // Запросы идут не в одной транзакции: ученик мог появиться или перейти между ними, такой в эту сводку не попадёт
+  const totalsOf = new Map(students.map((s) => [s.id, perGroup.get(s.groupId)!]));
   for (const s of students) perGroup.get(s.groupId)!.students += 1;
   for (const p of plus) {
-    const t = perGroup.get(groupOf.get(p.studentId)!)!;
+    const t = totalsOf.get(p.studentId);
+    if (!t) continue;
     t.earned += p._sum.value ?? 0;
     t.active += 1;
   }
-  for (const m of minus) perGroup.get(groupOf.get(m.studentId)!)!.lost -= m._sum.value ?? 0;
+  for (const m of minus) {
+    const t = totalsOf.get(m.studentId);
+    if (t) t.lost -= m._sum.value ?? 0;
+  }
   for (const s of sessions) {
     const t = perGroup.get(s.groupId)!;
     t.lessons += 1;

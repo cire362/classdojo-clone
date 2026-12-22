@@ -4,41 +4,33 @@ import { prisma } from '../../platform/db.js';
 import { dateKey, dbDateKey } from '../../platform/dates.js';
 
 const LEVEL_FIVE = LEVELS[4].threshold;
-type Event = { id: string; studentId: string; value: number; createdAt: Date; awardedGroupId: string | null };
 type Attendance = { present: boolean; session: { date: Date; lessonNumber: number; createdAt: Date } };
 
-/** Самое раннее достижение уровня каждым учеником в полной хронологии плюсов. Минусы не понижают уровень. */
-function crossings(events: Event[]): Map<string, Event> {
-  const sums = new Map<string, number>();
-  const result = new Map<string, Event>();
-  for (const e of events) {
-    const total = (sums.get(e.studentId) ?? 0) + e.value;
-    sums.set(e.studentId, total);
-    if (total >= LEVEL_FIVE && !result.has(e.studentId)) result.set(e.studentId, e);
-  }
-  return result;
+/** Самое раннее достижение уровня учеником в полной хронологии плюсов. Минусы не понижают уровень. */
+function crossingOf<E extends { value: number }>(events: E[]): E | undefined {
+  let total = 0;
+  return events.find((e) => (total += e.value) >= LEVEL_FIVE);
 }
 
 /** Первые в группе: при одной временной отметке (например, начисление всему классу) побеждают все. */
 async function firstInGroup(groupId: string) {
   const group = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true, badgeTrackingStartedAt: true } });
   if (!group) return null;
-  const candidates = await prisma.pointEvent.findMany({
-    where: { awardedGroupId: groupId, value: { gt: 0 } },
-    distinct: ['studentId'], select: { studentId: true },
-  });
-  if (!candidates.length) return { name: group.name, winners: [] as Event[] };
-  // Нужны и плюсы до перевода/запуска значков: уровень — по всей жизни ученика.
-  const events = await prisma.pointEvent.findMany({
-    where: { studentId: { in: candidates.map((c) => c.studentId) }, value: { gt: 0 } },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, studentId: true, value: true, createdAt: true, awardedGroupId: true },
-  });
-  const eligible = [...crossings(events).values()].filter(
-    (e) => e.awardedGroupId === groupId && e.createdAt >= group.badgeTrackingStartedAt,
-  );
-  const first = Math.min(...eligible.map((e) => e.createdAt.getTime()));
-  return { name: group.name, winners: eligible.filter((e) => e.createdAt.getTime() === first) };
+  // Нужны и плюсы до перевода/запуска значков: уровень — по всей жизни ученика. Историю всей группы складывает база,
+  // а не сервер: профиль открывают часто, а за год в группе десятки тысяч начислений
+  const winners = await prisma.$queryRaw<{ studentId: string; createdAt: Date }[]>`
+    WITH running AS (
+      SELECT "studentId", "createdAt", "awardedGroupId", "value",
+        SUM("value") OVER (PARTITION BY "studentId" ORDER BY "createdAt", id) AS total
+      FROM "PointEvent"
+      WHERE "value" > 0 AND "studentId" IN (SELECT "studentId" FROM "PointEvent" WHERE "awardedGroupId" = ${groupId} AND "value" > 0)
+    ), eligible AS (
+      SELECT "studentId", "createdAt" FROM running
+      WHERE total >= ${LEVEL_FIVE} AND total - "value" < ${LEVEL_FIVE}
+        AND "awardedGroupId" = ${groupId} AND "createdAt" >= ${group.badgeTrackingStartedAt}
+    )
+    SELECT "studentId", "createdAt" FROM eligible WHERE "createdAt" = (SELECT MIN("createdAt") FROM eligible)`;
+  return { name: group.name, winners };
 }
 
 /**
@@ -53,7 +45,7 @@ export async function studentBadges(
   const events = await prisma.pointEvent.findMany({
     where: { studentId, value: { gt: 0 } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, studentId: true, value: true, createdAt: true, awardedGroupId: true, helpBadge: true },
+    select: { value: true, createdAt: true, awardedGroupId: true, helpBadge: true },
   });
   const rows = [...attendance].sort((a, b) =>
     +a.session.date - +b.session.date || a.session.lessonNumber - b.session.lessonNumber || +a.session.createdAt - +b.session.createdAt,
@@ -67,7 +59,7 @@ export async function studentBadges(
     if (streak === 10 && !streakDate) streakDate = dbDateKey(row.session.date);
   }
   const help = events.filter((e) => e.helpBadge);
-  const crossing = crossings(events).get(studentId);
+  const crossing = crossingOf(events);
   const ranking = await firstInGroup(crossing?.awardedGroupId ?? currentGroupId);
   const winningEvent = ranking?.winners.find((e) => e.studentId === studentId);
   const firstNote = winningEvent ? 'Одновременное достижение считается общим первенством.'

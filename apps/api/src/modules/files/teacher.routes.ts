@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import type { AppEnv } from '../../platform/auth.js';
 import { env } from '../../platform/env.js';
-import { HttpError } from '../../platform/errors.js';
+import { HttpError, notFound } from '../../platform/errors.js';
 import { teacherGroup, teacherStudent } from '../access/index.js';
 import { deleteFile, findFile, storeFile } from './service.js';
 
@@ -36,6 +36,8 @@ export const teacherFileRoutes = new Hono<AppEnv>()
   .delete('/files/:id', async (c) => {
     const user = c.get('user');
     const file = await findFile(c.req.param('id'));
+    // Файлы ленты и ящика учреждения не принадлежат ни группе, ни ученику: ими управляет администрация
+    if (!file.groupId && !file.studentId) throw notFound('Файл не найден');
     const groupId = file.groupId ?? (await teacherStudent(user, file.studentId!)).groupId;
     await teacherGroup(user, groupId, { writable: true });
     await deleteFile(file.id);

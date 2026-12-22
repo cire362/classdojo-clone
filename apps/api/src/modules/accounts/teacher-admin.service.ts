@@ -46,8 +46,12 @@ export async function transferTeacherGroups(schoolId: string, fromId: string, to
 /** Удаление учётной записи: только без своих групп. Соавторство, потоки и сообщения преподавателя удаляются */
 export async function deleteTeacher(schoolId: string, teacherId: string) {
   const teacher = await schoolTeacher(schoolId, teacherId);
-  if (await prisma.group.count({ where: { teacherId: teacher.id } })) {
-    throw new HttpError(409, 'Сначала передайте группы преподавателя коллеге');
-  }
-  await prisma.account.delete({ where: { id: teacher.accountId } });
+  await prisma.$transaction(async (tx) => {
+    // Группа, созданная между проверкой и удалением, ушла бы каскадом вместе с учениками: новая ждёт эту блокировку
+    await tx.$queryRaw`SELECT id FROM "Teacher" WHERE id = ${teacher.id} FOR UPDATE`;
+    if (await tx.group.count({ where: { teacherId: teacher.id } })) {
+      throw new HttpError(409, 'Сначала передайте группы преподавателя коллеге');
+    }
+    await tx.account.delete({ where: { id: teacher.accountId } });
+  });
 }

@@ -17,3 +17,6 @@ export function createPrisma(databaseUrl = process.env.DATABASE_URL): PrismaClie
 }
 
 export const prisma = createPrisma();
+
+/** Удаление группы и запись сотен строк не укладываются в обычные 5 секунд на слабом сервере */
+export const LONG_TRANSACTION = { maxWait: 10_000, timeout: 60_000 };

@@ -66,6 +66,8 @@ it('запись школы видят её преподаватели и сем
   expect(afterRead.reach).toEqual({ read: 1, total: 1, audience: 'families' });
   expect((await call('GET', `/api/files/${photo.id}?size=preview`, { cookie: parent })).status).toBe(200);
   expect((await call('GET', `/api/files/${pdf.id}`, { cookie: t.cookie })).status).toBe(200);
+  // Файлом учреждения управляет администрация: преподаватель его читает, но не удаляет
+  expect((await call('DELETE', `/api/teacher/files/${pdf.id}`, { cookie: t.cookie })).status).toBe(404);
 
   expect((await call('GET', '/api/school-feed', { cookie: pupil })).status).toBe(403);
   expect((await call('GET', `/api/files/${pdf.id}`, { cookie: pupil })).status).toBe(404);
