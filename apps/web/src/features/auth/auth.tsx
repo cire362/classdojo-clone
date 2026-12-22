@@ -83,7 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api('POST', '/auth/logout').catch(() => undefined);
+    // Без связи сеанс остался бы открытым, а cookie странице недоступна: на общем компьютере об этом нельзя молчать
+    await api('POST', '/auth/logout');
     setUser(null);
     rememberRole(null);
   }, []);

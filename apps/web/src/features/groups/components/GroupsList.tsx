@@ -5,6 +5,7 @@ import { useAuth, useTerms } from '../../auth';
 import { HeroHead } from '../../hero';
 import { TeacherSchoolPoints } from '../../schoolpoints';
 import { ErrorBox, Skeleton } from '../../../ui';
+import { useToast } from '../../../ui/Toast';
 import { pluralize, useLoad } from '../../../lib/hooks';
 import { createGroup, fetchGroups, restoreGroup } from '../api';
 
@@ -12,6 +13,7 @@ export function GroupsList() {
   const t = useTerms();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const { data, error, loading, reload } = useLoad(() => fetchGroups(), []);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,15 @@ export function GroupsList() {
       setCreateError((err as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function restore(id: string) {
+    try {
+      await restoreGroup(id);
+      await reload();
+    } catch (err) {
+      toast({ text: (err as Error).message, tone: 'error' });
     }
   }
 
@@ -129,10 +140,7 @@ export function GroupsList() {
                   {g.isOwner && (
                     <button
                       className="btn btn-secondary btn-sm"
-                      onClick={async () => {
-                        await restoreGroup(g.id);
-                        await reload();
-                      }}
+                      onClick={() => void restore(g.id)}
                     >
                       <ArrowCounterClockwiseIcon size={18} /> Вернуть
                     </button>

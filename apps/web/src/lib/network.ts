@@ -89,6 +89,8 @@ export function uploadForm<T>(
   opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    // Отменили, пока фото ещё готовилось: события abort уже не будет
+    if (opts.signal?.aborted) return reject(new CancelledError());
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api${path}`);
     xhr.setRequestHeader('X-Heroes-Client', '1');

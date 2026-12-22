@@ -59,6 +59,12 @@ it('преподаватель колледжа создаёт поток из �
   expect(link).toHaveTextContent('История · ИС-21, ИС-22');
 });
 
+/** Сервер отвечает за ту дату и то занятие, о которых спросили */
+const asked = (path: string) => {
+  const query = new URLSearchParams(path.split('?')[1]);
+  return { date: query.get('date')!, lesson: Number(query.get('lesson')) };
+};
+
 it('занятие потока: баллы всему потоку и отметка посещаемости по всем группам', async () => {
   api.mockImplementation(async (method, path, body) => {
     if (path === '/teacher/streams/st1') return BOARD as never;
@@ -68,7 +74,7 @@ it('занятие потока: баллы всему потоку и отме�
       return { value: 1, summaries } as never;
     }
     if (path.startsWith('/teacher/streams/st1/attendance') && method === 'GET') {
-      return { date: '2026-11-09', lesson: 1, marked: 0, presentStudentIds: [] } as never;
+      return { ...asked(path), marked: 0, presentStudentIds: [] } as never;
     }
     return { presentCount: 1, studentsTotal: 2 } as never;
   });
@@ -92,4 +98,23 @@ it('занятие потока: баллы всему потоку и отме�
   const marked = expect.objectContaining({ lesson: 1, presentStudentIds: ['s2'] });
   await waitFor(() => expect(api).toHaveBeenCalledWith('POST', '/teacher/streams/st1/attendance', marked));
   expect(await screen.findByText('Отмечено: 1 из 2')).toBeInTheDocument();
+});
+
+it('пока грузятся отметки другого занятия, прежние нельзя записать в него', async () => {
+  let second!: () => void;
+  api.mockImplementation(async (_method, path) => {
+    if (path === '/teacher/streams/st1') return BOARD as never;
+    const day = asked(path);
+    if (day.lesson === 2) await new Promise<void>((resolve) => { second = resolve; });
+    return { ...day, marked: day.lesson === 1 ? 2 : 0, presentStudentIds: day.lesson === 1 ? ['s1'] : [] } as never;
+  });
+  renderApp(<StreamBoard streamId="st1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Посещаемость' }));
+  await waitFor(() => expect(screen.getByLabelText('Маша Иванова')).toBeChecked());
+  fireEvent.change(screen.getByLabelText('Номер занятия'), { target: { value: '2' } });
+  expect(screen.getByRole('button', { name: 'Сохранить отметку' })).toBeDisabled();
+  expect(screen.getByLabelText('Маша Иванова')).toBeDisabled();
+  await act(async () => second());
+  expect(screen.getByRole('button', { name: 'Сохранить отметку' })).toBeEnabled();
+  expect(screen.getByLabelText('Маша Иванова')).not.toBeChecked();
 });

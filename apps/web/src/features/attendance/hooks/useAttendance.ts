@@ -45,8 +45,12 @@ export function useAttendance() {
     if (phase === 'detecting' || error) statusRef.current?.scrollIntoView({ behavior: 'instant', block: 'nearest' });
   }, [phase, error]);
   const existing = useLoad(() => fetchAttendanceDay(data.group.id, date, lesson), [data.group.id, date, lesson]);
+  const loadError = existing.data?.date === date ? null : existing.error;
   const isToday = date === dateKey();
   const day = existing.data?.date === date ? existing.data : null;
+  // Фото считается несколько секунд: к его концу нужны отметки, загруженные за это время, а не те, что были при нажатии
+  const latest = useRef({ day, date, lesson });
+  latest.current = { day, date, lesson };
   const lessons = day?.lessons ?? [];
   const currentLesson = lesson ?? day?.lesson ?? 1;
   const nextLesson = Math.max(0, ...lessons.map((l) => l.lesson)) + 1;
@@ -74,10 +78,29 @@ export function useAttendance() {
   // Фото живёт только в памяти вкладки: при уходе со страницы освобождаем его
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
-  function startReview(det: Detection | null) {
+  /** Отметка выбранного урока. Если она ещё не загрузилась, дожидаемся: сверка «все пришли» стёрла бы прежнюю */
+  async function markedDay() {
+    const { day: shown, lesson: chosen } = latest.current;
+    if (shown && shown.lesson === (chosen ?? shown.lesson)) return shown;
+    const loaded = await fetchAttendanceDay(data.group.id, date, chosen);
+    existing.setData(loaded);
+    return loaded;
+  }
+
+  async function startReview(det: Detection | null) {
+    let prev;
+    try {
+      prev = (await markedDay()).session;
+    } catch (e) {
+      setError((e as Error).message);
+      setPhase('start');
+      return;
+    }
+    // Пока ждали, преподаватель выбрал другой урок
+    if (latest.current.date !== date || latest.current.lesson !== lesson) return;
+    setError(null);
     setDetection(det);
     // Если за этот день уже отмечали, подставляем прежнюю отметку, иначе все присутствуют
-    const prev = day?.lesson === currentLesson ? day.session : null;
     setPresent(new Set(prev ? prev.presentStudentIds : data.students.map((s) => s.id)));
     setPhase('review');
   }
@@ -111,7 +134,7 @@ export function useAttendance() {
         },
         { signal: controller.signal, onStatus: (status) => setUpload((u) => ({ ...u, status })) },
       );
-      startReview(det);
+      await startReview(det);
     } catch (e) {
       if (!(e instanceof CancelledError)) setError((e as Error).message);
       setPhase('start');
@@ -189,7 +212,8 @@ export function useAttendance() {
   }
 
   return {
-    data, phase, setPhase, preview, detection, error, present, setPresent, subtract, saving, saved, date, setDate, setLesson,
+    data, phase, setPhase, preview, detection, error, loadError, reloadDay: existing.reload,
+    present, setPresent, subtract, saving, saved, date, setDate, setLesson,
     confirmDelete, setConfirmDelete, photoRef, abortRef, upload, saveStatus, statusRef, cameraInput, galleryInput, isToday, day, lessons,
     currentLesson, nextLesson, multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile, changeSubtract, save, cancelReview,
   };

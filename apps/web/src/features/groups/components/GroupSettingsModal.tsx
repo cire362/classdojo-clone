@@ -119,8 +119,12 @@ export function GroupSettingsModal({ open, onClose }: { open: boolean; onClose: 
                 <button
                   className="btn btn-secondary"
                   onClick={async () => {
-                    await archiveGroup(data.group.id);
-                    navigate('/');
+                    try {
+                      await archiveGroup(data.group.id);
+                      navigate('/');
+                    } catch (err) {
+                      toast({ text: (err as Error).message, tone: 'error' });
+                    }
                   }}
                 >
                   <ArchiveIcon size={20} /> Перенести в архив
