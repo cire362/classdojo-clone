@@ -13,10 +13,12 @@ import { studentSchoolPointsRoutes } from '../modules/schoolpoints/index.js';
 import { studentMessageRoutes } from '../modules/messages/index.js';
 import { readerSchoolInboxRoutes } from '../modules/schoolinbox/index.js';
 import { studentWorldRoutes } from '../modules/world/index.js';
+import { studentAccountRoutes } from '../modules/students/index.js';
 
 /** Кабинет ученика: всё строго по studentId из сессии, параметров с чужими id нет */
 export const studentRoutes = new Hono<AppEnv>()
   .use(requireRole('STUDENT'))
+  .route('/', studentAccountRoutes)
   .route('/', studentWorldRoutes)
   .route('/', studentProfileRoutes)
   .route('/', studentNotificationRoutes)

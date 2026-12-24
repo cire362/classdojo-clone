@@ -8,7 +8,7 @@ import {
 } from './admin.service.js';
 import { adminGroups, updateAdminGroup } from './school-groups.service.js';
 import { deleteTeacher, setTeacherDisabled, transferTeacherGroups } from './teacher-admin.service.js';
-import { changeOwnPassword } from './service.js';
+import { ownPasswordRoutes } from './password.routes.js';
 
 export const TeacherBody = z.object({
   name: z.string().trim().min(1, 'Введите имя преподавателя').max(80),
@@ -37,10 +37,7 @@ const GroupBody = z.object({
  */
 export const adminRoutes = new Hono<AppEnv>()
   .use(requireRole('ADMIN'))
-  .post('/me/password', async (c) => {
-    await changeOwnPassword(c.get('user'), await c.req.json().catch(() => null));
-    return c.json({ ok: true });
-  })
+  .route('/', ownPasswordRoutes)
   .get('/school', async (c) => c.json(await schoolInfo(c.get('user'))))
   .patch('/school', requireSchoolRole('DIRECTOR'), async (c) => {
     return c.json(await updateSchool(c.get('user'), parse(SchoolBody, await c.req.json().catch(() => null))));

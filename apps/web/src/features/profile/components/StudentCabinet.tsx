@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PaintBrushIcon } from '@phosphor-icons/react';
+import { GearSixIcon, PaintBrushIcon } from '@phosphor-icons/react';
 import { NextDeadlines, fetchDeadlines } from '../../assignments';
 import { LevelUpOverlay, PartPreview, fetchStudentProfile } from '../../hero';
 import { HomePoints } from '../../home';
@@ -58,11 +58,17 @@ export function StudentCabinet() {
         profile={data}
         isOwn
         actions={
-          heroes && (
-            <Link to="/hero" className="btn btn-primary">
-              <PaintBrushIcon size={20} weight="bold" /> Собрать героя
+          <>
+            {heroes && (
+              <Link to="/hero" className="btn btn-primary">
+                <PaintBrushIcon size={20} weight="bold" /> Собрать героя
+              </Link>
+            )}
+            {/* На широком экране настройки открываются из шапки */}
+            <Link to="/settings" className="btn btn-secondary sm:hidden">
+              <GearSixIcon size={20} /> Настройки
             </Link>
-          )
+          </>
         }
       />
 

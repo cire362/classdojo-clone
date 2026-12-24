@@ -30,8 +30,8 @@ function PasswordInput({
   );
 }
 
-/** Смена своего пароля. endpoint — адрес для роли: преподавателя или администратора */
-export function PasswordCard({ endpoint }: { endpoint: string }) {
+/** Смена своего пароля. endpoint — адрес для роли; forgot — что делать, если текущий забыт; note — что ещё изменится */
+export function PasswordCard({ endpoint, forgot, note }: { endpoint: string; forgot?: string; note?: string }) {
   const toast = useToast();
   const [pwd, setPwd] = useState({ current: '', next: '', repeat: '' });
   const [show, setShow] = useState(false);
@@ -75,6 +75,7 @@ export function PasswordCard({ endpoint }: { endpoint: string }) {
           Текущий пароль
         </label>
         <PasswordInput id="pwd-current" value={pwd.current} onChange={(v) => setPwd({ ...pwd, current: v })} autoComplete="current-password" show={show} />
+        {forgot && <p className="mt-2 text-sm text-ink-soft">{forgot}</p>}
       </div>
       <div>
         <label className="label" htmlFor="pwd-next">
@@ -95,7 +96,9 @@ export function PasswordCard({ endpoint }: { endpoint: string }) {
           {error}
         </p>
       )}
-      <p className="text-sm text-ink-soft">После смены пароля вы останетесь в системе здесь, а на других устройствах нужно будет войти заново.</p>
+      <p className="text-sm text-ink-soft">
+        На этом устройстве вход сохранится, на других нужно будет войти заново.{note && ` ${note}`}
+      </p>
       <button className="btn btn-primary" disabled={saving || !canSave}>
         {saving ? 'Сохраняем…' : 'Сменить пароль'}
       </button>

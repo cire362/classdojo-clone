@@ -159,7 +159,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/streams/:streamId" element={teacher(<StreamPage />)} />
               <Route path="/materials" element={teacher(<MaterialsPage />)} />
               <Route path="/materials/:materialId" element={teacher(<MaterialPage />)} />
-              <Route path="/settings" element={teacher(<SettingsPage />)} />
+              <Route path="/settings" element={<RequireRole role={['TEACHER', 'PARENT', 'STUDENT']}><SettingsPage /></RequireRole>} />
               <Route path="/messages" element={teacher(<MessagesPage />)} />
               <Route path="/reward-requests" element={teacher(<RewardRequestsPage />)} />
               <Route path="/messages/:studentId/:parentId" element={teacher(<ThreadPage />)} />
