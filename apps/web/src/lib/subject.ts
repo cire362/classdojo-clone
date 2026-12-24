@@ -1,32 +1,40 @@
+import { dateKey } from './hooks';
+
 /**
- * Текущая дисциплина урока у группы: запоминается в браузере преподавателя, баллы и отметка урока уходят с ней.
- * Значение проверяется по списку дисциплин группы: удалённая дисциплина просто перестаёт выбираться
+ * Дисциплина занятия у группы: с ней уходят баллы, отметка и новое задание. Выбор преподавателя запоминается в браузере
+ * вместе с днём, пустая дисциплина — осознанное «Без дисциплины»
  */
 const key = (groupId: string) => `heroes:subject:${groupId}`;
 
-export function currentSubject(groupId: string, allowed: { subject: { id: string } }[]): string | null {
+function storedChoice(groupId: string): { day: string; id: string } | null {
   try {
-    const id = localStorage.getItem(key(groupId));
-    return id && allowed.some((s) => s.subject.id === id) ? id : null;
+    const value = localStorage.getItem(key(groupId));
+    if (value === null) return null;
+    // Прежняя запись — одна дисциплина без дня
+    const [day, id] = value.includes(':') ? value.split(':') : ['', value];
+    return { day, id };
   } catch {
     return null;
   }
 }
 
+/**
+ * Преподавателю единственной дисциплины группы подставляется она, а другой выбор (замена, классный час) действует до конца
+ * дня: иначе он незаметно остался бы на все следующие занятия. Кто ведёт несколько или ни одной, видит свой последний выбор.
+ * Дисциплина, которую убрали из группы, перестаёт выбираться
+ */
+export function currentSubject(groupId: string, subjects: { subject: { id: string }; mine: boolean }[]): string | null {
+  const own = subjects.filter((s) => s.mine);
+  const only = own.length === 1 ? own[0].subject.id : null;
+  const choice = storedChoice(groupId);
+  const known = choice && (!choice.id || subjects.some((s) => s.subject.id === choice.id));
+  return known && (!only || choice.day === dateKey()) ? choice.id || null : only;
+}
+
 export function rememberSubject(groupId: string, subjectId: string | null) {
   try {
-    if (subjectId) localStorage.setItem(key(groupId), subjectId);
-    else localStorage.removeItem(key(groupId));
+    localStorage.setItem(key(groupId), `${dateKey()}:${subjectId ?? ''}`);
   } catch {
     /* без хранилища выбор живёт до перезагрузки */
   }
-}
-
-/**
- * Дисциплина нового задания: выбранная для занятий этой группы, а если выбора нет — единственная,
- * которую преподаватель сам ведёт в группе. Ведёт несколько или ни одной — решает он
- */
-export function suggestedSubject(groupId: string, subjects: { subject: { id: string }; mine: boolean }[]): string | null {
-  const own = subjects.filter((s) => s.mine);
-  return currentSubject(groupId, subjects) ?? (own.length === 1 ? own[0].subject.id : null);
 }

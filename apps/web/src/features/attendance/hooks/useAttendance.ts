@@ -6,13 +6,10 @@ import { CancelledError, withRetry, type RetryStatus } from '../../../lib/networ
 import { useToast } from '../../../ui/Toast';
 import { deleteAttendance, detectPeople, fetchAttendanceDay, saveAttendance, setSubtractTeacher } from '../api';
 import { prepareImage } from '../../../lib/photo';
-import { currentSubject } from '../../../lib/subject';
 import { useTerms } from '../../auth';
+import { useLessonSubject } from '../../subjects';
 import { nthLesson } from '@heroes/shared/terms';
 import { useMarks } from './useMarks';
-
-/** Дисциплина уходит, только если выбрана: без неё запрос прежний */
-const withSubject = (subjectId: string | null) => (subjectId ? { subjectId } : {});
 
 /** Сервису подсчёта хватает 1600 точек, а загрузка с телефона идёт быстрее */
 const PHOTO_SIDE = 1600;
@@ -31,6 +28,11 @@ export function useAttendance() {
   const [detection, setDetection] = useState<Detection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const marks = useMarks();
+  const [lessonSubject, rememberSubject] = useLessonSubject(data.group.id, data.subjects);
+  // Прежняя отметка остаётся при своей дисциплине: её мог поставить другой преподаватель
+  const [subject, setSubject] = useState<{ marked: boolean; recorded: { id: string; name: string } | null; id: string | null }>(
+    { marked: false, recorded: null, id: null },
+  );
   const [subtract, setSubtract] = useState(data.group.subtractTeacher);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>(0);
@@ -106,6 +108,8 @@ export function useAttendance() {
     setDetection(det);
     // Если за этот день уже отмечали, подставляем прежнюю отметку, иначе все присутствуют
     marks.restore(data.students.map((s) => s.id), prev);
+    const recorded = prev?.subject ?? null;
+    setSubject({ marked: !!prev, recorded, id: prev ? recorded?.id ?? null : lessonSubject });
     setPhase('review');
   }
 
@@ -190,7 +194,8 @@ export function useAttendance() {
             ...marks.body(),
             peopleOnPhoto: detection?.count ?? null,
             subtractedTeacher: detection ? subtract : false,
-            ...withSubject(currentSubject(data.group.id, data.subjects)),
+            // Без изменений дисциплина не уходит: сервер оставит записанную
+            ...(subject.id === (subject.recorded?.id ?? null) ? {} : { subjectId: subject.id }),
           }),
         { onStatus: setSaveStatus },
       );
@@ -208,6 +213,12 @@ export function useAttendance() {
     }
   }
 
+  /** Дисциплина новой сегодняшней отметки становится дисциплиной занятия, исправление старой — нет */
+  function chooseSubject(id: string | null) {
+    setSubject({ ...subject, id });
+    if (isToday && !subject.marked) rememberSubject(id);
+  }
+
   function cancelReview() {
     if (preview) URL.revokeObjectURL(preview);
     dropPhoto();
@@ -217,7 +228,7 @@ export function useAttendance() {
 
   return {
     data, phase, setPhase, preview, detection, error, loadError, reloadDay: existing.reload,
-    marks, subtract, saving, saved, date, setDate, setLesson,
+    marks, subject, chooseSubject, subtract, saving, saved, date, setDate, setLesson,
     confirmDelete, setConfirmDelete, photoRef, abortRef, upload, saveStatus, statusRef, cameraInput, galleryInput, isToday, day, lessons,
     currentLesson, nextLesson, multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile, changeSubtract, save, cancelReview,
   };

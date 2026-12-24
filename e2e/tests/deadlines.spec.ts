@@ -1,9 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { animationsDone, loginApi, loginUi, TEACHER, tempGroup, uniq } from './helpers';
+import { animationsDone, loginUi, ownSubject, TEACHER, tempGroup, uniq } from './helpers';
 
-const H = { 'x-heroes-client': '1' };
-const ADMIN = { login: process.env.E2E_ADMIN_LOGIN ?? 'admin', password: process.env.E2E_ADMIN_PASSWORD ?? 'admin12345' };
 const axe = async (page: Page) => {
   await animationsDone(page);
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice']).analyze();
@@ -21,17 +19,11 @@ const openMonthOfTomorrow = async (page: Page) => {
 };
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`срок задания: дисциплина, главная ученика, календарь (${colorScheme})`, async ({ page, browser, request, playwright, baseURL }) => {
+  test(`срок задания: дисциплина, главная ученика, календарь (${colorScheme})`, async ({ page, browser, request, baseURL }) => {
     const subject = uniq('E2E Базы данных');
     const g = await tempGroup(request, uniq('E2E сроки'), ['Лиза Ершова']);
+    const own = await ownSubject(request, g.id, subject);
     try {
-      await loginApi(request);
-      const me = (await (await request.get('/api/auth/me')).json()).user.name;
-      const teacher = (await (await request.get('/api/teacher/school-teachers')).json()).find((t: { name: string }) => t.name === me);
-      const list = await (await request.post('/api/teacher/subjects', { headers: H, data: { name: subject } })).json();
-      const subjectId = list.find((s: { name: string }) => s.name === subject).id;
-      await request.post(`/api/teacher/groups/${g.id}/subjects`, { headers: H, data: { subjectId, teacherId: teacher.id } });
-
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.setViewportSize({ width: 375, height: 812 });
       await loginUi(page, TEACHER.login, TEACHER.password);
@@ -39,7 +31,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.goto(`/g/${g.id}/assignments`);
       await page.getByRole('button', { name: 'Новое задание' }).click();
       // Единственная своя дисциплина в группе уже выбрана
-      await expect(page.getByLabel('Предмет')).toHaveValue(subjectId);
+      await expect(page.getByLabel('Предмет')).toHaveValue(own.id);
       await page.getByLabel('Что сделать').fill('Спроектировать таблицы');
       await page.getByLabel('Сдать до').fill(tomorrow());
       await axe(page);
@@ -82,12 +74,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await inCalendar.click();
       await expect(page.getByText('Схема готова')).toBeVisible();
     } finally {
+      await own.remove();
       await g.remove();
-      const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: H });
-      await admin.post('/api/auth/login', { data: ADMIN });
-      const left = await (await admin.get('/api/admin/subjects')).json();
-      for (const s of left.filter((x: { name: string }) => x.name === subject)) await admin.delete(`/api/admin/subjects/${s.id}`);
-      await admin.dispose();
     }
   });
 }

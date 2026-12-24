@@ -38,7 +38,7 @@ export async function attendanceForDate(groupId: string, date: string, lesson?: 
   const sessions = await prisma.attendanceSession.findMany({
     where: { groupId, date: dbDate(date) },
     orderBy: { lessonNumber: 'asc' },
-    include: { records: { select: { studentId: true, present: true, note: true } } },
+    include: { subject: { select: { id: true, name: true } }, records: { select: { studentId: true, present: true, note: true } } },
   });
   const chosen = lesson ?? sessions.at(-1)?.lessonNumber ?? 1;
   const session = sessions.find((s) => s.lessonNumber === chosen) ?? null;
@@ -52,6 +52,7 @@ export async function attendanceForDate(groupId: string, date: string, lesson?: 
       peopleOnPhoto: s.peopleOnPhoto,
     })),
     session: session && {
+      subject: session.subject,
       peopleOnPhoto: session.peopleOnPhoto,
       subtractedTeacher: session.subtractedTeacher,
       presentStudentIds: session.records.filter((r) => r.present).map((r) => r.studentId),
@@ -84,6 +85,7 @@ export async function saveAttendance(params: {
   notes?: Record<string, AttendanceNote>;
   peopleOnPhoto: number | null;
   subtractedTeacher: boolean;
+  /** undefined — оставить дисциплину прежней отметки, null — убрать её */
   subjectId?: string | null;
   createdById: string;
 }) {
@@ -123,8 +125,7 @@ export async function saveAttendance(params: {
         peopleOnPhoto: params.peopleOnPhoto,
         subtractedTeacher: params.subtractedTeacher,
         studentsTotal: students.length,
-        // Переотметка без дисциплины не стирает дисциплину урока
-        ...(params.subjectId ? { subjectId: params.subjectId } : {}),
+        ...(params.subjectId === undefined ? {} : { subjectId: params.subjectId }),
       },
     });
     // Переотмечается нынешний состав. Отметки и баллы тех, кто уже перешёл в другую группу, остаются за ними

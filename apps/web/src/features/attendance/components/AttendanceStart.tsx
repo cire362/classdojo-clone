@@ -90,7 +90,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
             <p className="flex items-start gap-2">
               <InfoIcon size={20} className="mt-px shrink-0" />
               <span>
-                {alreadyMarked}: были{' '}
+                {alreadyMarked}{day.session.subject && ` (${day.session.subject.name})`}: были{' '}
                 {day.session.presentStudentIds.length} из {day.session.markedStudentIds.length}. Новая отметка заменит
                 прежнюю, баллы за посещение не задвоятся. В списке будет подставлена прежняя отметка.
                 {nextLesson <= 8 && ` Если это ${neuter ? 'другое' : 'другой'} ${lesson.nom}, выберите «Ещё ${lesson.nom}».`}

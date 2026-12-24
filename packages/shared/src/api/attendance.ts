@@ -14,6 +14,8 @@ export interface AttendanceDay {
   lesson: number;
   lessons: { lesson: number; presentCount: number; studentsTotal: number; peopleOnPhoto: number | null }[];
   session: {
+    /** Дисциплина занятия; null — отметка без дисциплины */
+    subject: { id: string; name: string } | null;
     peopleOnPhoto: number | null;
     subtractedTeacher: boolean;
     presentStudentIds: string[];

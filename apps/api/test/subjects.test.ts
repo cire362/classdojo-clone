@@ -69,6 +69,28 @@ it('дисциплина группы: преподаватель станови
   expect((await award(owner.cookie, plus, physics)).status).toBe(404);
 });
 
+it('повторная отметка: без дисциплины в запросе прежняя остаётся, null её убирает; она видна в отметке дня', async () => {
+  const school = await prisma.school.create({ data: { name: 'Колледж', kind: 'COLLEGE' } });
+  const t = await setupTeacher(['Анна Один'], school.id);
+  const subject = await prisma.subject.create({ data: { schoolId: school.id, name: 'Базы данных' } });
+  await prisma.groupSubject.create({ data: { groupId: t.group.id, subjectId: subject.id, teacherId: t.teacher.id } });
+  const path = `/api/teacher/groups/${t.group.id}/attendance`;
+  const mark = (more: object = {}) => call('POST', path, {
+    cookie: t.cookie,
+    body: { date: today, lesson: 1, presentStudentIds: [t.students[0].id], peopleOnPhoto: null, subtractedTeacher: false, ...more },
+  });
+  const recorded = async () => (await call('GET', `${path}?date=${today}`, { cookie: t.cookie })).body.session.subject;
+  const visit = () => prisma.pointEvent.findFirstOrThrow({ where: { studentId: t.students[0].id, attendanceSessionId: { not: null } } });
+  await mark({ subjectId: subject.id });
+  expect(await recorded()).toEqual({ id: subject.id, name: 'Базы данных' });
+  await mark();
+  expect(await recorded()).toEqual({ id: subject.id, name: 'Базы данных' });
+  expect((await visit()).subjectId).toBe(subject.id);
+  await mark({ subjectId: null });
+  expect(await recorded()).toBeNull();
+  expect((await visit()).subjectId).toBeNull();
+});
+
 it('администрация ведёт каталог дисциплин: заместитель меняет, сотрудник только смотрит', async () => {
   const school = await prisma.school.create({ data: { name: 'Колледж', kind: 'COLLEGE' } });
   const staff = async (role: 'DEPUTY' | 'STAFF') => {

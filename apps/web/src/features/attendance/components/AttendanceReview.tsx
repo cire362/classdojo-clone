@@ -6,12 +6,19 @@ import { Switch, Toggle } from '../../../ui';
 import type { AttendanceFlow } from '../hooks/useAttendance';
 import { dayLabel } from '../labels';
 import { useTerms } from '../../auth';
+import { SubjectPicker } from '../../subjects';
 import { MarkSelect } from './MarkSelect';
 
 /** Сверка списка с числом людей на фото */
 export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
   const t = useTerms();
-  const { data, preview, detection, marks, subtract, saving, saveStatus, date, isToday, multi, lessonLabel, changeSubtract, save } = flow;
+  const {
+    data, preview, detection, marks, subject, chooseSubject, subtract, saving, saveStatus, date, isToday, multi, lessonLabel,
+    changeSubtract, save,
+  } = flow;
+  // Дисциплину прежней отметки могли с тех пор убрать из группы: показываем её, чтобы не выдать за «Без дисциплины»
+  const { recorded } = subject;
+  const removed = recorded && !data.subjects.some((s) => s.subject.id === recorded.id) ? [{ subject: recorded }] : [];
   const total = data.students.length;
   const here = marks.present.length;
   const everyone = data.students.map((s) => s.id);
@@ -80,6 +87,7 @@ export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
       )}
 
       <section className="min-w-0 space-y-3">
+        <SubjectPicker subjects={[...data.subjects, ...removed]} value={subject.id} onChange={chooseSubject} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-lg">
             Отмечено {here} из {total}

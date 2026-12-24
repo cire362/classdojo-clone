@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TermsProvider } from '../src/features/auth';
 import { AdminSubjects, GroupSubjects, SubjectSummaryTable } from '../src/features/subjects';
 import { LessonPage } from '../src/pages/teacher/Lesson';
-import type { GroupSubject, Subject } from '../src/lib/api';
+import type { GroupSubject, LessonSubject, Subject } from '../src/lib/api';
+import { currentSubject, rememberSubject } from '../src/lib/subject';
 import { groupData, renderInGroup } from './group-harness';
 import { renderApp } from './render';
 
@@ -34,6 +35,58 @@ it('на уроке выбирается дисциплина: баллы ухо
   unmount();
   renderInGroup(<LessonPage />, data);
   expect(screen.getByLabelText('Предмет')).toHaveDisplayValue('Физика');
+});
+
+const lessonSubjects = (...mine: boolean[]): LessonSubject[] => mine.map((own, i) => ({
+  ...PHYSICS, id: `l${i}`, subject: [{ id: 'phys', name: 'Физика' }, { id: 'math', name: 'Математика' }][i], mine: own,
+}));
+
+it('единственная своя дисциплина выбрана на уроке сразу, баллы уходят с ней', async () => {
+  api.mockResolvedValue({ value: 2, eventIds: ['e1'], summaries: {} } as never);
+  const { user } = renderInGroup(<LessonPage />, { ...groupData(), subjects: lessonSubjects(false, true) });
+  expect(screen.getByLabelText('Предмет')).toHaveDisplayValue('Математика');
+  await user.click(screen.getByRole('button', { name: /^Маша Иванова/ }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Отличная работа/ }));
+  expect(api).toHaveBeenCalledWith('POST', '/teacher/groups/g1/points', { studentIds: ['s1'], reasonId: 'r1', subjectId: 'math' });
+});
+
+describe('какая дисциплина подставляется', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const on = (day: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, day, 10));
+  };
+
+  it('ведёт одну: замена и «без дисциплины» действуют до конца дня, завтра снова своя', () => {
+    const subjects = lessonSubjects(false, true);
+    on(21);
+    expect(currentSubject('g1', subjects)).toBe('math');
+    rememberSubject('g1', 'phys');
+    expect(currentSubject('g1', subjects)).toBe('phys');
+    rememberSubject('g1', null);
+    expect(currentSubject('g1', subjects)).toBeNull();
+    expect(currentSubject('g2', subjects)).toBe('math');
+    on(22);
+    expect(currentSubject('g1', subjects)).toBe('math');
+  });
+
+  it('ведёт несколько или ни одной: действует последний выбор, без него — ничего', () => {
+    for (const subjects of [lessonSubjects(true, true), lessonSubjects(false, false)]) {
+      localStorage.clear();
+      on(21);
+      expect(currentSubject('g1', subjects)).toBeNull();
+      rememberSubject('g1', 'phys');
+      on(23);
+      expect(currentSubject('g1', subjects)).toBe('phys');
+      expect(currentSubject('g1', subjects.slice(1))).toBe(subjects[0].mine ? 'math' : null);
+    }
+  });
+
+  it('прежняя запись без дня читается: одна своя важнее её, без своей она остаётся', () => {
+    localStorage.setItem('heroes:subject:g1', 'phys');
+    expect(currentSubject('g1', lessonSubjects(false, true))).toBe('math');
+    expect(currentSubject('g1', lessonSubjects(false, false))).toBe('phys');
+  });
 });
 
 it('без дисциплин у группы выбора на уроке нет', () => {

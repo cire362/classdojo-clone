@@ -71,7 +71,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
       notes: body.notes,
       peopleOnPhoto: body.peopleOnPhoto,
       subtractedTeacher: body.subtractedTeacher,
-      subjectId: await checkGroupSubject(group.id, body.subjectId),
+      subjectId: body.subjectId === undefined ? undefined : await checkGroupSubject(group.id, body.subjectId),
       createdById: c.get('user').accountId,
     });
     return c.json(result, 201);

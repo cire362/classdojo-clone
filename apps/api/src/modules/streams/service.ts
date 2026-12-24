@@ -187,7 +187,8 @@ export async function saveStreamAttendance(
       notes: params.notes && Object.fromEntries(noted.filter(([id]) => own.has(id))),
       peopleOnPhoto: null,
       subtractedTeacher: false,
-      subjectId: withSubject.has(groupId) ? stream.subjectId : null,
+      // Поток без дисциплины не стирает ту, что уже записана у группы
+      subjectId: withSubject.has(groupId) ? stream.subjectId : undefined,
       createdById: accountId,
     });
     studentsTotal += result.studentsTotal;

@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { TeacherAssignment } from '../../../lib/api';
 import { prepareAttachments } from '../../../lib/attachments';
 import { dateKey } from '../../../lib/hooks';
-import { suggestedSubject } from '../../../lib/subject';
+import { currentSubject } from '../../../lib/subject';
 import { AttachmentPicker } from '../../../ui/Attachments';
 import { useToast } from '../../../ui/Toast';
 import { useGroup } from '../../groups';
@@ -25,7 +25,7 @@ export function AssignmentForm({ onCreated }: { onCreated: (list: TeacherAssignm
   const id = useId();
   const toast = useToast();
   const { data } = useGroup();
-  const empty = () => ({ ...EMPTY, subjectId: suggestedSubject(data.group.id, data.subjects) ?? '' });
+  const empty = () => ({ ...EMPTY, subjectId: currentSubject(data.group.id, data.subjects) ?? '' });
   const [draft, setDraft] = useState<AssignmentDraft>(empty);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<AssignmentDraft>) => setDraft({ ...draft, ...patch });
