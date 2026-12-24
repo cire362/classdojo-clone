@@ -26,11 +26,14 @@ export function BadgeSummary({ badges, onOpen }: { badges: StudentBadge[]; onOpe
 }
 
 export function Badges({ badges }: { badges: StudentBadge[] }) {
+  const t = useTerms();
   return (
     <section aria-label="Условия получения значков" className="space-y-4">
       <div>
         <h3 className="font-sans text-lg font-semibold">Значки достижений</h3>
-        <p className="mt-1 max-w-[65ch] text-sm text-ink-soft">Появляются автоматически по истории уроков. Исправление ошибочных записей меняет и достижения.</p>
+        <p className="mt-1 max-w-[65ch] text-sm text-ink-soft">
+          Появляются автоматически по истории {t.lesson.many.gen}. Исправление ошибочных записей меняет и достижения.
+        </p>
       </div>
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {badges.map((b) => {

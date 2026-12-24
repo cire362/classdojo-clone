@@ -7,6 +7,8 @@ import { useToast } from '../../../ui/Toast';
 import { deleteAttendance, detectPeople, fetchAttendanceDay, saveAttendance, setSubtractTeacher } from '../api';
 import { prepareImage } from '../../../lib/photo';
 import { currentSubject } from '../../../lib/subject';
+import { useTerms } from '../../auth';
+import { nthLesson } from '@heroes/shared/terms';
 
 /** Дисциплина уходит, только если выбрана: без неё запрос прежний */
 const withSubject = (subjectId: string | null) => (subjectId ? { subjectId } : {});
@@ -18,6 +20,7 @@ type Phase = 'start' | 'detecting' | 'review' | 'saved';
 
 /** Отметка урока: фото, подсчёт, сверка списка и сохранение */
 export function useAttendance() {
+  const t = useTerms();
   const { data, setData, reload } = useGroup();
   const toast = useToast();
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -56,7 +59,7 @@ export function useAttendance() {
   const nextLesson = Math.max(0, ...lessons.map((l) => l.lesson)) + 1;
   // Номер урока показываем, только когда в этот день уроков больше одного
   const multi = lessons.length > 1 || currentLesson > 1;
-  const lessonLabel = multi ? `, ${currentLesson}-й урок` : '';
+  const lessonLabel = multi ? `, ${nthLesson(t, currentLesson)}` : '';
 
   function setDate(d: string) {
     setDateState(d);
@@ -69,7 +72,7 @@ export function useAttendance() {
       setConfirmDelete(false);
       setLesson(null);
       await Promise.all([reload(), existing.reload()]);
-      toast({ text: 'Отметка урока удалена', tone: 'neutral' });
+      toast({ text: `Отметка ${t.lesson.one.gen} удалена`, tone: 'neutral' });
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'error' });
     }

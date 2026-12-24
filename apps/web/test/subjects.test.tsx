@@ -53,7 +53,7 @@ it('создатель группы заводит новую дисциплин
       <GroupSubjects groupId="g1" subjects={[]} canEdit onChange={onChange} />
     </TermsProvider>,
   );
-  expect(screen.getByText('Дисциплины не назначены: баллы и уроки идут без них.')).toBeVisible();
+  expect(screen.getByText('Дисциплины не назначены: баллы и занятия идут без них.')).toBeVisible();
   await screen.findByRole('option', { name: 'Ольга Петровна' });
   fireEvent.change(screen.getByLabelText('Дисциплина'), { target: { value: '__new' } });
   fireEvent.change(screen.getByLabelText('Название дисциплины'), { target: { value: ' Физика ' } });

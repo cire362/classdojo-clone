@@ -5,6 +5,7 @@ import { useGroup } from '../../groups';
 import type { LessonPlan } from '../../../lib/api';
 import { useToast } from '../../../ui/Toast';
 import { savePlan, setPlanStep } from '../api';
+import { useTerms } from '../../auth';
 
 const MAX_STEPS = 20;
 const MAX_STEP_LENGTH = 200;
@@ -13,6 +14,7 @@ const parseSteps = (text: string) => text.split('\n').map((line) => line.trim())
 
 /** Что делаем сейчас и что дальше. План хранится на сервере: его можно написать дома и показать в классе. */
 export function LessonPlanPanel({ projector, target }: { projector: boolean; target: HTMLElement | null }) {
+  const t = useTerms();
   const { data, setData } = useGroup();
   const toast = useToast();
   const { steps, current } = data.plan;
@@ -84,7 +86,7 @@ export function LessonPlanPanel({ projector, target }: { projector: boolean; tar
   const editor = (
     <form onSubmit={save} className="mt-4 space-y-3">
       <div>
-        <label className="label" htmlFor={`${id}-steps`}>Шаги урока, по одному на строку</label>
+        <label className="label" htmlFor={`${id}-steps`}>Шаги {t.lesson.one.gen}, по одному на строку</label>
         <textarea
           id={`${id}-steps`}
           className="input min-h-40 resize-y leading-relaxed"
@@ -159,7 +161,7 @@ export function LessonPlanPanel({ projector, target }: { projector: boolean; tar
   );
 
   const panel = (
-    <section aria-label="План урока" className={projector ? 'mb-6' : expanded ? 'w-full' : ''}>
+    <section aria-label={`План ${t.lesson.one.gen}`} className={projector ? 'mb-6' : expanded ? 'w-full' : ''}>
       {!expanded ? (
         <button
           ref={toggle}
@@ -171,16 +173,18 @@ export function LessonPlanPanel({ projector, target }: { projector: boolean; tar
             setHiddenOnProjector(false);
           }}
         >
-          <ListNumbersIcon size={20} aria-hidden /> План урока
+          <ListNumbersIcon size={20} aria-hidden /> План {t.lesson.one.gen}
           {hasPlan && <span className="tabular-nums">· {current + 1} из {steps.length}</span>}
         </button>
       ) : (
         <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 font-sans text-base font-semibold">
-              <ListNumbersIcon size={22} aria-hidden /> План урока
+              <ListNumbersIcon size={22} aria-hidden /> План {t.lesson.one.gen}
             </h2>
-            <button className="icon-btn -mr-2 -mt-2" aria-label="Скрыть план урока" onClick={hide}><XIcon size={20} aria-hidden /></button>
+            <button className="icon-btn -mr-2 -mt-2" aria-label={`Скрыть план ${t.lesson.one.gen}`} onClick={hide}>
+              <XIcon size={20} aria-hidden />
+            </button>
           </div>
           {showEditor ? editor : view}
         </div>

@@ -43,10 +43,12 @@ export function LessonRandomGroups({ students, presentIds, projector, target, on
   function generate() {
     if (valid && participants.length >= 2) setResult({ signature, groups: randomLessonGroups(participants.map((s) => s.id), groupSize, Math.random, mode) });
   }
-  const panel = <section aria-label="Пары и группы урока" className={projector ? 'mb-6' : expanded ? 'w-full' : ''}>
+  const panel = <section aria-label={`Пары и группы ${t.lesson.one.gen}`} className={projector ? 'mb-6' : expanded ? 'w-full' : ''}>
     {!expanded ? <button ref={toggle} className="btn btn-secondary btn-sm" aria-expanded={false} onClick={() => { setOpen(true); setProjectorHidden(false); }}><UsersThreeIcon size={20} aria-hidden /> Пары и группы{fresh && <span>· {result.groups.length}</span>}</button> : <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className={`flex items-center gap-2 font-sans font-semibold ${projector ? 'text-2xl' : 'text-base'}`}><UsersThreeIcon size={22} aria-hidden /> Пары и группы на урок</h2>
+        <h2 className={`flex items-center gap-2 font-sans font-semibold ${projector ? 'text-2xl' : 'text-base'}`}>
+          <UsersThreeIcon size={22} aria-hidden /> Пары и группы на {t.lesson.one.acc}
+        </h2>
         <button className="icon-btn -mr-2 -mt-2" aria-label="Скрыть пары и группы" onClick={() => { focusToggle.current = true; setOpen(false); if (projector) setProjectorHidden(true); }}><XIcon size={20} aria-hidden /></button>
       </div>
       <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -80,7 +82,7 @@ export function LessonRandomGroups({ students, presentIds, projector, target, on
             <h3 className={`font-sans font-semibold ${projector ? 'text-2xl' : 'text-base'}`}>{mode === 'pairs' ? group.length === 3 ? 'Тройка' : 'Пара' : 'Группа'} {index + 1}</h3>
             <ul className={`mt-2 space-y-1 ${projector ? 'text-2xl leading-snug' : 'text-sm'}`}>{group.map((studentId) => <li key={studentId} className="break-words">{names.get(studentId)}</li>)}</ul>
             {!projector && onAward && <button className="btn btn-secondary btn-sm mt-3"
-              onClick={() => onAward([...group], `Группа урока ${index + 1} · участников: ${group.length}`)}>
+              onClick={() => onAward([...group], `Группа ${t.lesson.one.gen} ${index + 1} · участников: ${group.length}`)}>
               Наградить участников
             </button>}
           </li>)}

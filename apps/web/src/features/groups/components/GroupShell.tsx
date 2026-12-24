@@ -16,7 +16,7 @@ import { HeroesProvider, useTerms } from '../../auth';
 import { cap } from '@heroes/shared/terms';
 
 const TABS = [
-  { to: '', end: true, label: 'Урок', icon: SparkleIcon },
+  { to: '', end: true, label: '', icon: SparkleIcon },
   { to: 'attendance', label: 'Отметка', icon: CameraIcon },
   { to: 'students', label: '', icon: UsersThreeIcon },
   { to: 'reasons', label: 'Причины', icon: ListChecksIcon },
@@ -103,7 +103,7 @@ export function GroupShell() {
           {TABS.filter(({ to }) => !HERO_TABS.includes(to) || !data || data.group.heroes).map(({ to, end, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
               <Icon size={18} weight="bold" />
-              {to === 'students' ? cap(t.student.many.nom) : label}
+              {to === '' ? cap(t.lesson.one.nom) : to === 'students' ? cap(t.student.many.nom) : label}
               {to === 'rewards' && data && data.pendingRewards > 0 && (
                 <span className="chip min-w-6 justify-center bg-accent px-1.5 text-xs text-on-accent">
                   {data.pendingRewards}

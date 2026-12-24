@@ -1,9 +1,12 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CaretDownIcon, DownloadSimpleIcon, FilePdfIcon } from '@phosphor-icons/react';
 import { fetchReport, saveReport } from '../student-report-download';
+import { useTerms } from '../../auth';
+import { cap } from '@heroes/shared/terms';
 
 /** Небольшая панель в профиле преподавателя; период и ошибка сохраняются при повторе. */
 export function StudentReport({ studentId, studentName }: { studentId: string; studentName: string }) {
+  const t = useTerms();
   const [today] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(new Date()));
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
@@ -28,7 +31,9 @@ export function StudentReport({ studentId, studentName }: { studentId: string; s
         <label htmlFor={`${id}-to`} className="grid min-w-0 gap-1 text-sm font-medium">По<input id={`${id}-to`} type="date" className="input min-w-0 px-3 sm:w-40" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} aria-describedby={`${id}-range`} /></label>
         <button className="btn btn-primary col-span-2 justify-self-start" disabled={busy || !!invalid}><DownloadSimpleIcon size={20} aria-hidden />{busy ? 'Готовим PDF…' : 'Скачать PDF'}</button>
       </div>
-      <p id={`${id}-range`} className={`text-sm ${invalid ? 'text-minus' : 'text-ink-soft'}`}>{invalid || 'Уроки без отметки не считаются пропусками.'}</p>
+      <p id={`${id}-range`} className={`text-sm ${invalid ? 'text-minus' : 'text-ink-soft'}`}>
+        {invalid || `${cap(t.lesson.many.nom)} без отметки не считаются пропусками.`}
+      </p>
       {error && <p role="alert" className="text-sm text-minus">{error}</p>}
     </form>
   </details>;

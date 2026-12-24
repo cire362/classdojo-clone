@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { MicrophoneIcon, MicrophoneSlashIcon, WaveformIcon, XIcon } from '@phosphor-icons/react';
 import { useNoiseMeter } from '../hooks/useNoiseMeter';
 import { noiseBand } from '../noise-meter';
+import { useTerms } from '../../auth';
 
 /** Контроллер остаётся на месте при переходе в проектор, переносится только панель. */
 export function LessonNoiseMeter({ groupId, projector, target }: { groupId: string; projector: boolean; target: HTMLElement | null }) {
+  const t = useTerms();
   const control = useNoiseMeter(groupId);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -23,7 +25,7 @@ export function LessonNoiseMeter({ groupId, projector, target }: { groupId: stri
   }, [label, active]);
   useEffect(() => { if (!open && focusToggle.current) { toggle.current?.focus(); focusToggle.current = false; } }, [open]);
 
-  const panel = <section aria-label="Шумомер урока" className={projector ? 'mb-6' : open ? 'w-full' : ''}>
+  const panel = <section aria-label={`Шумомер ${t.lesson.one.gen}`} className={projector ? 'mb-6' : open ? 'w-full' : ''}>
     {!open ? <button ref={toggle} className="btn btn-secondary btn-sm" aria-expanded={false} onClick={() => setOpen(true)}><WaveformIcon size={20} aria-hidden /> Шумомер</button> : (
       <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

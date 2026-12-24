@@ -26,6 +26,7 @@ export function LeaderDashboard() {
     ['course', t.kind === 'SCHOOL' ? 'Параллели' : 'Курсы'],
     ...(t.kind === 'SCHOOL' ? [] : [['department', cap(t.department.many.nom)] as [DashboardBy, string]]),
   ];
+  const columns = ['Групп', cap(t.student.many.nom), 'Вовлечённость', cap(t.lesson.many.gen), 'Посещаемость', 'Плюсы', 'Минусы'];
   const tiles = data && [
     ['Вовлечённость', percent(data.total.engagement)],
     ['Посещаемость', percent(data.total.attendance)],
@@ -91,14 +92,17 @@ export function LeaderDashboard() {
             Вовлечённость — доля {t.student.many.gen}, получивших хотя бы один плюс за период. Учитываются действующие {t.group.many.nom}.
           </p>
           {data.rows.length === 0 ? (
-            <p className="text-ink-soft">Действующих {t.group.many.gen} пока нет.</p>
+            <p className="text-ink-soft">
+              Действующих {t.group.many.gen} пока нет. Их создают преподаватели, а вход преподавателям открывают в разделе
+              «Преподаватели».
+            </p>
           ) : (
             <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Таблица обзора">
               <table className="w-full min-w-[640px] text-left text-[15px]">
                 <thead className="border-b border-line text-sm text-ink-soft">
                   <tr>
                     <th className="px-4 py-3 font-semibold">{cuts.find(([value]) => value === by)?.[1]}</th>
-                    {['Групп', cap(t.student.many.nom), 'Вовлечённость', 'Уроков', 'Посещаемость', 'Плюсы', 'Минусы'].map((h) => (
+                    {columns.map((h) => (
                       <th key={h} className="px-4 py-3 text-right font-semibold">{h}</th>
                     ))}
                   </tr>

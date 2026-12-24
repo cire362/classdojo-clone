@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { openSync, type Font } from 'fontkit';
+import { cap } from '@heroes/shared/terms';
 import type { StudentReport } from './student-report.service.js';
 import { terms } from '../../platform/terms.js';
 
@@ -14,6 +15,7 @@ const signed = (n: number) => n > 0 ? `+${n}` : String(n);
 
 /** A4; весь PDF и встраиваемые подмножества шрифтов собираются в памяти. */
 export function reportPdf(report: StudentReport): Promise<Buffer> {
+  const { lesson } = terms();
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -140,11 +142,11 @@ export function reportPdf(report: StudentReport): Promise<Buffer> {
       y += 10;
       const { total, attended, missed } = report.attendance;
       paragraph(`Посещаемость: отмечено ${total}, посещено ${attended}, пропущено ${missed}.`, 11);
-      paragraph('Уроки без отметки не считаются пропусками. Траты в магазине не входят в суммы баллов.', 9, SOFT);
+      paragraph(`${cap(lesson.many.nom)} без отметки не считаются пропусками. Траты в магазине не входят в суммы баллов.`, 9, SOFT);
       table(
-        'Отметки по урокам',
-        ['Дата', 'Урок', 'Отметка', 'Группа'],
-        [82, 44, 92, width - 218],
+        `Отметки по ${lesson.many.dat}`,
+        ['Дата', cap(lesson.one.nom), 'Отметка', 'Группа'],
+        [82, 64, 92, width - 238],
         report.attendance.records.map((r) => [fmt(r.date), String(r.lesson), r.present ? 'Посещение' : 'Пропуск', r.groupName]),
         'Отметок посещаемости за выбранный период нет.',
       );

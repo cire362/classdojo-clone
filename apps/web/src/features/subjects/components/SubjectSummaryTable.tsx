@@ -23,7 +23,7 @@ export function SubjectSummaryTable({ groupId, from, to }: { groupId: string; fr
             <thead className="border-b border-line text-sm text-ink-soft">
               <tr>
                 <th className="px-4 py-3 font-semibold">{cap(t.subject.one.nom)}</th>
-                <th className="px-4 py-3 text-right font-semibold">Уроков</th>
+                <th className="px-4 py-3 text-right font-semibold">{cap(t.lesson.many.gen)}</th>
                 <th className="px-4 py-3 text-right font-semibold">Посещаемость</th>
                 <th className="px-4 py-3 text-right font-semibold">Плюсы</th>
                 <th className="px-4 py-3 text-right font-semibold">Минусы</th>

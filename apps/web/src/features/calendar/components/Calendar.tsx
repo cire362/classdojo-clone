@@ -16,9 +16,10 @@ function monthTitle(month: string) {
   return title.charAt(0).toUpperCase() + title.slice(1).replace(' г.', '');
 }
 
-/** События месяца. С editable преподаватель добавляет и меняет их */
-export function Calendar({ path, editable = false }: { path: string; editable?: boolean }) {
+/** События месяца. С editable преподаватель добавляет и меняет их; без parents входов родителей у группы нет */
+export function Calendar({ path, editable = false, parents = true }: { path: string; editable?: boolean; parents?: boolean }) {
   const t = useTerms();
+  const viewers = `их увидят ${t.student.many.nom}${parents ? ' и родители' : ''}`;
   const today = dateKey();
   const [month, setMonth] = useState(today.slice(0, 7));
   const { data, error, reload } = useLoad(() => fetchEvents(path, month), [path, month]);
@@ -49,7 +50,7 @@ export function Calendar({ path, editable = false }: { path: string; editable?: 
       {data?.length === 0 && (
         <EmptyState icon={<CalendarBlankIcon size={28} />} title="В этом месяце событий нет">
           {editable
-            ? `Добавьте контрольные, экскурсии и собрания: их увидят ${t.student.many.nom} и родители.`
+            ? `Добавьте ${t.kind === 'SCHOOL' ? 'контрольные, экскурсии и собрания' : 'зачёты, экзамены и практику'}: ${viewers}.`
             : 'Когда преподаватель добавит событие, оно появится здесь.'}
         </EmptyState>
       )}

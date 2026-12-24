@@ -5,6 +5,7 @@ import { ErrorBox, Modal, ProgressBar, Skeleton } from '../../../ui';
 import type { AttendanceFlow } from '../hooks/useAttendance';
 import { dayLabel, shiftDays, uploadText } from '../labels';
 import { useTerms } from '../../auth';
+import { cap, nthLesson } from '@heroes/shared/terms';
 
 /** Выбор дня и урока, фото группы и отправка на подсчёт */
 export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
@@ -14,6 +15,10 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
     photoRef, abortRef, upload, statusRef, cameraInput, galleryInput, day, lessons, currentLesson, nextLesson,
     multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile,
   } = flow;
+  const { lesson: { one: lesson }, lessonNeuter: neuter } = t;
+  const alreadyMarked = multi
+    ? `${nthLesson(t, currentLesson)} уже ${neuter ? 'отмечено' : 'отмечен'}`
+    : `За ${dayLabel(date)} уже отмечено`;
   return (
     <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" aria-label="Сфотографировать группу" tabIndex={-1} className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
@@ -25,7 +30,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
           не сохраняется.
         </p>
         <fieldset className="space-y-2">
-          <legend className="label">День урока</legend>
+          <legend className="label">День {lesson.gen}</legend>
           <div className="flex flex-wrap items-center gap-2">
             {[
               { key: dateKey(), label: 'Сегодня' },
@@ -41,7 +46,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
               <input
                 type="date"
                 className="sr-only"
-                aria-label="Выбрать день урока"
+                aria-label={`Выбрать день ${lesson.gen}`}
                 value={date}
                 max={dateKey()}
                 min={shiftDays(-366)}
@@ -53,7 +58,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
         </fieldset>
         {lessons.length > 0 && (
           <fieldset className="space-y-2">
-            <legend className="label">Урок</legend>
+            <legend className="label">{cap(lesson.nom)}</legend>
             <div className="flex flex-wrap items-center gap-2">
               {lessons.map((l) => (
                 <button
@@ -62,7 +67,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
                   onClick={() => setLesson(l.lesson)}
                   aria-pressed={currentLesson === l.lesson}
                 >
-                  {l.lesson}-й урок
+                  {nthLesson(t, l.lesson)}
                   <span className="text-xs opacity-70 tabular-nums">
                     {l.presentCount}/{l.studentsTotal}
                   </span>
@@ -74,7 +79,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
                   onClick={() => setLesson(nextLesson)}
                   aria-pressed={currentLesson === nextLesson}
                 >
-                  <PlusIcon size={16} weight="bold" /> {currentLesson === nextLesson ? `${nextLesson}-й урок` : 'Ещё урок'}
+                  <PlusIcon size={16} weight="bold" /> {currentLesson === nextLesson ? nthLesson(t, nextLesson) : `Ещё ${lesson.nom}`}
                 </button>
               )}
             </div>
@@ -85,29 +90,30 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
             <p className="flex items-start gap-2">
               <InfoIcon size={20} className="mt-px shrink-0" />
               <span>
-                {multi ? `${currentLesson}-й урок уже отмечен` : `За ${dayLabel(date)} уже отмечено`}: были{' '}
+                {alreadyMarked}: были{' '}
                 {day.session.presentStudentIds.length} из {day.session.markedStudentIds.length}. Новая отметка заменит
                 прежнюю, баллы за посещение не задвоятся. В списке будет подставлена прежняя отметка.
-                {nextLesson <= 8 && ' Если это другой урок, выберите «Ещё урок».'}
+                {nextLesson <= 8 && ` Если это ${neuter ? 'другое' : 'другой'} ${lesson.nom}, выберите «Ещё ${lesson.nom}».`}
               </span>
             </p>
             <button className="btn btn-ghost btn-sm -ml-3 text-minus hover:bg-minus-bg hover:text-minus" onClick={() => setConfirmDelete(true)}>
-              <TrashIcon size={16} /> Удалить отметку этого урока
+              <TrashIcon size={16} /> Удалить отметку этого {lesson.gen}
             </button>
           </div>
         ) : (
           currentLesson > 1 && (
             <p className="flex items-start gap-2 rounded-xl bg-surface-2 px-4 py-3 text-sm">
               <InfoIcon size={20} className="mt-px shrink-0" />
-              Новая отметка: {currentLesson}-й урок за {dayLabel(date)}. Каждый отмеченный получит ещё +1 за посещение.
+              Новая отметка: {nthLesson(t, currentLesson)} за {dayLabel(date)}. Каждый отмеченный получит ещё +1 за посещение.
             </p>
           )
         )}
-        <Modal open={confirmDelete} title="Удалить отметку урока?" onClose={() => setConfirmDelete(false)}>
+        <Modal open={confirmDelete} title={`Удалить отметку ${lesson.gen}?`} onClose={() => setConfirmDelete(false)}>
           <div className="space-y-5">
             <p>
               Отметка за {dayLabel(date)}
-              {lessonLabel} и баллы «Посещение» за этот урок будут удалены у всех {t.student.many.gen}.
+              {lessonLabel} и баллы «Посещение» за {neuter ? 'это' : 'этот'} {lesson.acc} будут удалены у всех{' '}
+              {t.student.many.gen}.
             </p>
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-danger" onClick={removeLesson}>

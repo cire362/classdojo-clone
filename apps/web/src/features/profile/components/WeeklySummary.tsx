@@ -5,12 +5,15 @@ import { formatDate, pluralize, useLoad } from '../../../lib/hooks';
 import { ErrorBox, Skeleton } from '../../../ui';
 import { fetchWeeklySummary } from '../api';
 import { Glyph } from '../../../ui/Glyph';
+import { useTerms } from '../../auth';
+import { cap, nthLesson } from '@heroes/shared/terms';
 
 const signed = (value: number) => value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : '0';
 const fullDate = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
 
 /** Монтируется с key ребёнка, чтобы его недели и незавершённые запросы не переходили к другому. */
 export function WeeklySummary({ child }: { child: Pick<ParentChild, 'id' | 'name' | 'groupName'> }) {
+  const t = useTerms();
   const [week, setWeek] = useState<string | undefined>();
   const { data, error, loading, reload } = useLoad(async () => ({
     query: week,
@@ -64,15 +67,22 @@ export function WeeklySummary({ child }: { child: Pick<ParentChild, 'id' | 'name
       <section aria-labelledby="weekly-attendance" className="space-y-3">
         <h2 id="weekly-attendance" className="font-sans text-lg font-semibold">Посещаемость</h2>
         {report.attendance.total ? <>
-          <p>Посещено <b className="tabular-nums">{report.attendance.attended} из {report.attendance.total}</b> {pluralize(report.attendance.total, 'урока', 'уроков', 'уроков')}. Пропущено: <b className="tabular-nums">{report.attendance.missed}</b>.</p>
+          <p>
+            Посещено <b className="tabular-nums">{report.attendance.attended} из {report.attendance.total}</b>{' '}
+            {pluralize(report.attendance.total, t.lesson.one.gen, t.lesson.many.gen, t.lesson.many.gen)}. Пропущено:{' '}
+            <b className="tabular-nums">{report.attendance.missed}</b>.
+          </p>
           <ul className="divide-y divide-line">
             {report.attendance.records.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0"><p className="break-words font-medium">{formatDate(r.date)}, {r.lesson}-й урок</p><p className="break-words text-sm text-ink-soft">{r.groupName}</p></div>
+              <div className="min-w-0">
+                <p className="break-words font-medium">{formatDate(r.date)}, {nthLesson(t, r.lesson)}</p>
+                <p className="break-words text-sm text-ink-soft">{r.groupName}</p>
+              </div>
               <span className={`chip shrink-0 ${r.present ? 'bg-plus-bg text-plus' : 'bg-surface-2 text-ink-soft'}`}>{r.present ? 'Посещение' : 'Пропуск'}</span>
             </li>)}
           </ul>
         </> : <p className="text-ink-soft">Отметок за эту неделю пока нет.</p>}
-        <p className="text-sm text-ink-soft">Уроки без отметки не считаются пропусками.</p>
+        <p className="text-sm text-ink-soft">{cap(t.lesson.many.nom)} без отметки не считаются пропусками.</p>
       </section>
     </>}
   </section>;

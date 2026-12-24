@@ -4,7 +4,7 @@ import type { Stats } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
 import { addDays, dbDate, dbDateKey, localDayStart } from '../../platform/dates.js';
 import { terms } from '../../platform/terms.js';
-import { cap } from '@heroes/shared/terms';
+import { cap, nthLesson } from '@heroes/shared/terms';
 
 export async function groupStats(groupId: string, from: string, to: string): Promise<Stats> {
   const start = localDayStart(from);
@@ -122,7 +122,8 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
     { key: 'rate', width: 14 },
   ];
   const head = summary.getRow(3);
-  head.values = [cap(terms().student.one.nom), 'Логин', 'Плюсы', 'Минусы', 'Итого', 'Уровень', 'Был на уроках', 'Посещаемость'];
+  const attendedTitle = `Был на ${terms().lesson.many.prep}`;
+  head.values = [cap(terms().student.one.nom), 'Логин', 'Плюсы', 'Минусы', 'Итого', 'Уровень', attendedTitle, 'Посещаемость'];
   styleHeader(head);
   for (const s of stats.students) {
     const row = summary.addRow({
@@ -146,7 +147,7 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
   const perDay = new Map<string, number>();
   for (const s of stats.sessions) perDay.set(s.date, (perDay.get(s.date) ?? 0) + 1);
   const sessionLabel = (s: { date: string; lesson: number }) =>
-    (perDay.get(s.date) ?? 0) > 1 || s.lesson > 1 ? `${fmtDate(s.date)}, ${s.lesson}-й урок` : fmtDate(s.date);
+    (perDay.get(s.date) ?? 0) > 1 || s.lesson > 1 ? `${fmtDate(s.date)}, ${nthLesson(terms(), s.lesson)}` : fmtDate(s.date);
   attHead.values = [cap(terms().student.one.nom), ...stats.sessions.map(sessionLabel), 'Итого'];
   styleHeader(attHead);
   // Ученика не было в списке урока (пришёл в группу позже): это не пропуск, итог его тоже не считает

@@ -15,7 +15,7 @@ const percent = (v: number | null) => (v === null ? '—' : `${Math.round(v * 10
 function headers(d: Dashboard) {
   const words = terms();
   const first = d.by === 'course' ? words.course : cap((d.by === 'department' ? words.department : words.group).one.nom);
-  return [first, 'Групп', cap(words.student.many.nom), 'Вовлечённость', 'Уроков', 'Посещаемость', 'Плюсы', 'Минусы'];
+  return [first, 'Групп', cap(words.student.many.nom), 'Вовлечённость', cap(words.lesson.many.gen), 'Посещаемость', 'Плюсы', 'Минусы'];
 }
 
 const cells = (r: DashboardRow) => [r.name, r.groups, r.students, r.engagement, r.lessons, r.attendance, r.earned, r.lost ? -r.lost : 0];

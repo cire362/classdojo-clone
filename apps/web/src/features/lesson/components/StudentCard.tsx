@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { CheckIcon, StarIcon } from '@phosphor-icons/react';
-import { useHeroes } from '../../auth';
+import { useHeroes, useTerms } from '../../auth';
 import { HeroAvatar, heroTint } from '../../hero';
 import type { LessonStudent } from '../../../lib/api';
 import type { Burst } from '../hooks/useAward';
@@ -23,6 +23,7 @@ export const StudentCard = memo(function StudentCard({
   onClick: (s: LessonStudent) => void;
 }) {
   const heroes = useHeroes();
+  const t = useTerms();
   return (
     <button
       type="button"
@@ -49,7 +50,7 @@ export const StudentCard = memo(function StudentCard({
           </span>
         )}
         {absent && !big && (
-          <span className="chip absolute bottom-2 left-2 bg-surface text-xs text-ink-soft">нет на уроке</span>
+          <span className="chip absolute bottom-2 left-2 bg-surface text-xs text-ink-soft">нет на {t.lesson.one.prep}</span>
         )}
         {/* Ключ перезапускает CSS-анимацию при каждом новом начислении */}
         {burst?.level && (
@@ -83,7 +84,7 @@ export const StudentCard = memo(function StudentCard({
           {heroes && <span>ур. {s.level}</span>}
         </div>
         {s.todayEarned > 0 && <span className="sr-only">, сегодня +{s.todayEarned}</span>}
-        {absent && <span className="sr-only">, нет на уроке</span>}
+        {absent && <span className="sr-only">, нет на {t.lesson.one.prep}</span>}
       </div>
     </button>
   );

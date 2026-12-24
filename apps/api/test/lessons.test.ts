@@ -49,6 +49,22 @@ describe('несколько уроков в день', () => {
     expect(head.filter((v) => typeof v === 'string' && v.includes('урок'))).toHaveLength(2);
   });
 
+  it('в колледже выгрузка говорит о занятиях', async () => {
+    const college = await prisma.school.create({ data: { name: 'Колледж', kind: 'COLLEGE' } });
+    const t = await setupTeacher(['Студент Один'], college.id);
+    for (const lesson of [1, 2]) {
+      const body = { lesson, presentStudentIds: [t.students[0].id], peopleOnPhoto: null, subtractedTeacher: false };
+      expect((await call('POST', `/api/teacher/groups/${t.group.id}/attendance`, { cookie: t.cookie, body })).status).toBe(201);
+    }
+    const xlsx = await call('GET', `/api/teacher/groups/${t.group.id}/stats.xlsx`, { cookie: t.cookie });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsx.body as ArrayBuffer);
+    const row = (sheet: string, n: number) => (wb.getWorksheet(sheet)!.getRow(n).values as (string | undefined)[]).join('|');
+    expect(row('Сводка', 3)).toContain('Был на занятиях');
+    expect(row('Посещаемость', 1)).toMatch(/1-е занятие.*2-е занятие/);
+    expect(row('Сводка', 3) + row('Посещаемость', 1)).not.toMatch(/урок/i);
+  });
+
   it('удаление отметки урока убирает и баллы за посещение', async () => {
     const t = await setupTeacher(['Ученик Один']);
     const sid = t.students[0].id;

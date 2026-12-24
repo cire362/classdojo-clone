@@ -69,7 +69,7 @@ export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
       ) : (
         <section className="space-y-2">
           <h2 className="text-2xl">Отметка без фото</h2>
-          <p className="text-ink-soft">Снимите отметку с тех, кого нет на уроке.</p>
+          <p className="text-ink-soft">Снимите отметку с тех, кого нет на {t.lesson.one.prep}.</p>
         </section>
       )}
 
