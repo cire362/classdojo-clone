@@ -1,4 +1,5 @@
 /** Типы ответов API: статистика */
+import type { Deadline } from './assignments.js';
 import type { PointsSum } from './profile.js';
 
 export interface WeeklyStats {
@@ -53,7 +54,7 @@ export interface AttentionStudent {
   missed: number;
   unexcused: number;
   /** Просроченные задания, старые сверху */
-  overdue: { id: string; title: string; dueOn: string }[];
+  overdue: Pick<Deadline, 'id' | 'title' | 'subject' | 'dueOn'>[];
 }
 
 export interface Attention {

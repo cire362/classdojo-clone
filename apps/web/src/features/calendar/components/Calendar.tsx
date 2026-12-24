@@ -3,7 +3,8 @@ import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon, PencilSimpleIcon, Plu
 import type { ClassEvent } from '../../../lib/api';
 import { dateKey, formatDate, useLoad } from '../../../lib/hooks';
 import { EmptyState, ErrorBox, Skeleton } from '../../../ui';
-import { fetchEvents } from '../api';
+import { DeadlineCard } from '../../assignments';
+import { fetchMonth } from '../api';
 import { EventModal } from './EventModal';
 import { useTerms } from '../../auth';
 
@@ -16,15 +17,23 @@ function monthTitle(month: string) {
   return title.charAt(0).toUpperCase() + title.slice(1).replace(' г.', '');
 }
 
-/** События месяца. С editable преподаватель добавляет и меняет их; без parents входов родителей у группы нет */
-export function Calendar({ path, editable = false, parents = true }: { path: string; editable?: boolean; parents?: boolean }) {
+/**
+ * События месяца и сроки заданий. С editable преподаватель добавляет и меняет события, срок меняется только вместе с заданием;
+ * без parents входов родителей у группы нет; assignmentLink — где открыть задание
+ */
+export function Calendar({ path, editable = false, parents = true, assignmentLink }: {
+  path: string;
+  editable?: boolean;
+  parents?: boolean;
+  assignmentLink?: (id: string) => string;
+}) {
   const t = useTerms();
   const viewers = `их увидят ${t.student.many.nom}${parents ? ' и родители' : ''}`;
   const today = dateKey();
   const [month, setMonth] = useState(today.slice(0, 7));
-  const { data, error, reload } = useLoad(() => fetchEvents(path, month), [path, month]);
+  const { data, error, reload } = useLoad(() => fetchMonth(path, month), [path, month]);
   const [editing, setEditing] = useState<ClassEvent | 'new' | null>(null);
-  const days = [...new Set(data?.map((e) => e.date))];
+  const days = data ? [...new Set([...data.events.map((e) => e.date), ...data.deadlines.map((d) => d.dueOn)])].sort() : [];
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -47,22 +56,22 @@ export function Calendar({ path, editable = false, parents = true }: { path: str
       </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {!data && !error && <Skeleton className="h-40" />}
-      {data?.length === 0 && (
+      {data && !days.length && (
         <EmptyState icon={<CalendarBlankIcon size={28} />} title="В этом месяце событий нет">
           {editable
             ? `Добавьте ${t.kind === 'SCHOOL' ? 'контрольные, экскурсии и собрания' : 'зачёты, экзамены и практику'}: ${viewers}.`
-            : 'Когда преподаватель добавит событие, оно появится здесь.'}
+            : 'Здесь появятся события, которые добавит преподаватель, и сроки сдачи заданий.'}
         </EmptyState>
       )}
       {days.map((day) => (
-        <section key={day} aria-label={formatDate(day)} className={day < today ? 'opacity-70' : ''}>
+        <section key={day} aria-label={formatDate(day)}>
           <h3 className="mb-2 flex items-center gap-2 font-sans text-sm font-semibold text-ink-soft">
             {formatDate(day)}
             {day === today && <span className="chip bg-accent text-xs text-on-accent">Сегодня</span>}
           </h3>
           <ul className="space-y-2">
-            {data!.filter((e) => e.date === day).map((event) => (
-              <li key={event.id} className="card flex items-start gap-3 p-4">
+            {data!.events.filter((e) => e.date === day).map((event) => (
+              <li key={event.id} className={`card flex items-start gap-3 p-4 ${day < today ? 'opacity-70' : ''}`}>
                 <span className="w-12 shrink-0 font-semibold tabular-nums">{event.time ?? 'День'}</span>
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-semibold">{event.title}</p>
@@ -74,6 +83,9 @@ export function Calendar({ path, editable = false, parents = true }: { path: str
                   </button>
                 )}
               </li>
+            ))}
+            {data!.deadlines.filter((d) => d.dueOn === day).map((deadline) => (
+              <li key={deadline.id}><DeadlineCard deadline={deadline} to={assignmentLink?.(deadline.id)} /></li>
             ))}
           </ul>
         </section>

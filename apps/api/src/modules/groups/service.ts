@@ -61,7 +61,7 @@ export async function createGroup(teacherId: string, name: string): Promise<Omit
   return { id: group.id, name: group.name, subtractTeacher: group.subtractTeacher, archivedAt: null, studentsCount: 0, previewHeroes: [] };
 }
 
-/** teacherId — кто смотрит: счётчик работ считает адресованные ему */
+/** teacherId — кто смотрит: счётчик работ считает адресованные ему, а его дисциплины отмечены */
 export async function groupDetails(group: OwnedGroup, teacherId: string): Promise<GroupDetails> {
   const [students, reasons, today] = await Promise.all([
     prisma.student.findMany({
@@ -108,7 +108,7 @@ export async function groupDetails(group: OwnedGroup, teacherId: string): Promis
     reasons,
     teams,
     classGoal: goal,
-    subjects,
+    subjects: subjects.map((s) => ({ ...s, mine: s.teacher.id === teacherId })),
     plan,
     pendingRewards,
     pendingWorks,

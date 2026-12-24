@@ -5,6 +5,11 @@ import { Calendar } from './Calendar';
 export function GroupCalendar() {
   const { data } = useGroup();
   return (
-    <Calendar path={`/teacher/groups/${data.group.id}/events`} editable={!data.group.archivedAt} parents={data.group.parentsEnabled} />
+    <Calendar
+      path={`/teacher/groups/${data.group.id}/events`}
+      editable={!data.group.archivedAt}
+      parents={data.group.parentsEnabled}
+      assignmentLink={(id) => `/g/${data.group.id}/assignments/${id}`}
+    />
   );
 }

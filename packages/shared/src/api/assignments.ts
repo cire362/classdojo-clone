@@ -15,6 +15,8 @@ export interface Assignment {
   points: number;
   createdAt: string;
   author: string | null;
+  /** Дисциплина, по которой выдано задание */
+  subject: { id: string; name: string } | null;
   /** Фото и PDF к заданию: GET /api/files/:id */
   files: FileInfo[];
 }
@@ -61,4 +63,17 @@ export interface ParentAssignment extends Assignment {
   /** Комментарий преподавателя к последнему решению */
   comment: string;
   accepted: StudentWork | null;
+}
+
+/** Срок сдачи: для календаря и главной студента, без текста и файлов задания */
+export interface Deadline {
+  /** Задание */
+  id: string;
+  title: string;
+  subject: string | null;
+  dueOn: string;
+  /** Состояние ответа ученика; у преподавателя — null */
+  status: AnswerStatus | null;
+  /** У преподавателя: сколько учеников сдали из скольких получивших */
+  progress: { submitted: number; assigned: number } | null;
 }

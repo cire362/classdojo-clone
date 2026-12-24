@@ -5,6 +5,7 @@ import { env } from '../../platform/env.js';
 import { HttpError, parse } from '../../platform/errors.js';
 import { MAX_WORK_FILES } from '../works/index.js';
 import { studentAssignments, submitAnswer } from './answers.service.js';
+import { openDeadlines } from './deadlines.service.js';
 import { AnswerBody } from './schemas.js';
 
 const limit = bodyLimit({
@@ -17,6 +18,8 @@ const limit = bodyLimit({
 /** Задания ученика и ответы на них. Роль проверяет routes/student.ts, чужих заданий нет в выдаче */
 export const studentAssignmentRoutes = new Hono<AppEnv>()
   .get('/assignments', async (c) => c.json(await studentAssignments(c.get('user').studentId!)))
+  /** Что осталось сдать к сроку: для главной */
+  .get('/deadlines', async (c) => c.json(await openDeadlines(c.get('user').studentId!)))
   /** multipart: поле text, файлы file */
   .post('/assignments/:id/answers', limit, async (c) => {
     const user = c.get('user');

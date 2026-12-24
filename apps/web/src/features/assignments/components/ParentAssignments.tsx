@@ -1,17 +1,10 @@
 import { ClipboardTextIcon } from '@phosphor-icons/react';
-import type { AnswerStatus } from '../../../lib/api';
 import { formatDateTime, useLoad } from '../../../lib/hooks';
 import { EmptyState, ErrorBox, Skeleton } from '../../../ui';
 import { AttachedFiles } from '../../../ui/Attachments';
 import { fetchChildAssignments } from '../api';
+import { STATUS } from '../status';
 import { AssignmentBody, AssignmentMeta } from './AssignmentInfo';
-
-const STATUS: Record<AnswerStatus, { label: string; className: string }> = {
-  NONE: { label: 'Не сдано', className: 'bg-surface-2 text-ink' },
-  PENDING: { label: 'На проверке', className: 'bg-surface-2 text-ink' },
-  APPROVED: { label: 'Принято', className: 'bg-plus-bg text-plus' },
-  RETURNED: { label: 'На доработке', className: 'bg-minus-bg text-minus' },
-};
 
 /**
  * Задания ребёнка для родителя: что задано, к какому сроку, сдано ли и что сказал преподаватель.

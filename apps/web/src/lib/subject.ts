@@ -21,3 +21,12 @@ export function rememberSubject(groupId: string, subjectId: string | null) {
     /* без хранилища выбор живёт до перезагрузки */
   }
 }
+
+/**
+ * Дисциплина нового задания: выбранная для занятий этой группы, а если выбора нет — единственная,
+ * которую преподаватель сам ведёт в группе. Ведёт несколько или ни одной — решает он
+ */
+export function suggestedSubject(groupId: string, subjects: { subject: { id: string }; mine: boolean }[]): string | null {
+  const own = subjects.filter((s) => s.mine);
+  return currentSubject(groupId, subjects) ?? (own.length === 1 ? own[0].subject.id : null);
+}

@@ -25,7 +25,7 @@ function Reasons({ student }: { student: AttentionStudent }) {
       {overdue.length > 0 && (
         <span className="block break-words">
           Не сдано в срок: <b className="tabular-nums text-minus">{overdue.length}</b>,{' '}
-          {overdue.slice(0, 2).map((a) => `«${a.title}»`).join(', ')}
+          {overdue.slice(0, 2).map((a) => `«${a.title}»${a.subject ? ` (${a.subject})` : ''}`).join(', ')}
           {overdue.length > 2 && ` и ещё ${overdue.length - 2}`}
         </span>
       )}

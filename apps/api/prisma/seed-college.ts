@@ -1,6 +1,6 @@
 /**
  * Демо-колледж — главная аудитория продукта: студенты СПО. Отделение, группа второго курса со специальностью,
- * куратор и преподаватель дисциплины, три дисциплины и две недели пар с посещаемостью и баллами.
+ * куратор и преподаватель дисциплины, три дисциплины, две недели пар с посещаемостью и баллами и задания со сроками.
  * Идемпотентно: если директор колледжа уже есть, ничего не меняется.
  */
 import { randomHero } from '@heroes/shared';
@@ -144,6 +144,27 @@ export async function ensureDemoCollege(teacherPassword: string, studentPassword
         })),
       });
     }
+  }
+
+  // Задания по дисциплинам: одно просрочено у тех, кто не сдал, два впереди
+  const tasks = [
+    { title: 'Нормализация таблиц', subject: databases, by: lecturer, due: -2, points: 5, answered: 7 },
+    { title: 'Блок-схема сортировки', subject: algorithms, by: lecturer, due: 3, points: 5, answered: 2 },
+    { title: 'Рассказ о будущей профессии', subject: english, by: curator, due: 10, points: 3, answered: 0 },
+  ];
+  for (const task of tasks) {
+    await prisma.assignment.create({
+      data: {
+        groupId: group.id, title: task.title, dueOn: dbDate(dateKey(addDays(today, task.due))), points: task.points,
+        subjectId: task.subject.id, createdById: task.by.accountId, createdAt: addDays(today, -6),
+        students: { create: students.map((s) => ({ studentId: s.id })) },
+        works: {
+          create: students.slice(0, task.answered).map((s) => ({
+            studentId: s.id, title: task.title, text: 'Готово, посмотрите, пожалуйста.', createdAt: addDays(today, -3),
+          })),
+        },
+      },
+    });
   }
 
   console.log('Seed: демо-колледж создан.');

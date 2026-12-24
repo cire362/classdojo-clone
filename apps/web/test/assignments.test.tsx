@@ -5,8 +5,10 @@ import { pagesFor } from '../src/app/routes';
 import { AssignmentForm } from '../src/features/assignments/components/AssignmentForm';
 import { AssignmentReview } from '../src/features/assignments/components/AssignmentReview';
 import { GroupAssignments } from '../src/features/assignments/components/GroupAssignments';
+import { NextDeadlines } from '../src/features/assignments/components/NextDeadlines';
 import { StudentAssignments } from '../src/features/assignments/components/StudentAssignments';
-import type { AssignmentDetail, StudentAssignment, StudentWork, TeacherAssignment } from '../src/lib/api';
+import type { AssignmentDetail, Deadline, LessonSubject, StudentAssignment, StudentWork, TeacherAssignment } from '../src/lib/api';
+import { rememberSubject } from '../src/lib/subject';
 import { groupData, renderInGroup } from './group-harness';
 import { renderApp } from './render';
 
@@ -17,7 +19,7 @@ beforeEach(() => { api.mockReset(); });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const TASK: TeacherAssignment = {
   id: 'a1', title: 'Решить задачи 1–5', description: 'Учебник, с. 42', dueOn: '2026-11-12', points: 3, createdAt: '2026-11-07T08:00:00.000Z',
-  author: 'Анна Сергеевна', files: [], assigned: 2, pending: 1, accepted: 0, returned: 0,
+  author: 'Анна Сергеевна', subject: null, files: [], assigned: 2, pending: 1, accepted: 0, returned: 0,
 };
 const WORK: StudentWork = {
   id: 'w1', title: TASK.title, text: 'Ответы: 12, 7, 3', status: 'PENDING', comment: '', createdAt: '2026-11-13T10:00:00.000Z',
@@ -115,4 +117,70 @@ it('ученик видит новые задания раскрытыми и с
   expect((body as FormData).get('text')).toBe('Нарисовала листья');
   expect(await screen.findByText('Ответ отправлен преподавателю')).toBeVisible();
   expect(within(fresh).getByText('На проверке')).toBeVisible();
+});
+
+const SUBJECTS: LessonSubject[] = [
+  { id: 'l1', subject: { id: 'db', name: 'Базы данных' }, teacher: { id: 't1', name: 'Игорь Ершов' }, mine: true },
+  { id: 'l2', subject: { id: 'en', name: 'Английский язык' }, teacher: { id: 't2', name: 'Ольга Белова' }, mine: false },
+];
+const field = () => screen.getByLabelText('Предмет');
+
+it('в новом задании уже выбрана единственная своя дисциплина; она уходит вместе с заданием', async () => {
+  localStorage.clear();
+  api.mockResolvedValue([TASK] as never);
+  renderInGroup(<AssignmentForm onCreated={() => {}} />, { ...groupData(), subjects: SUBJECTS });
+  expect(field()).toHaveDisplayValue('Базы данных');
+  fireEvent.change(screen.getByLabelText('Что сделать'), { target: { value: 'Отчёт' } });
+  await act(async () => click('Выдать задание'));
+  expect((api.mock.calls[0][2] as FormData).get('subjectId')).toBe('db');
+});
+
+it('дисциплина из урока важнее своей; ведёт две или ни одной — выбирает преподаватель; без дисциплин поля нет', () => {
+  localStorage.clear();
+  rememberSubject('g1', 'en');
+  const show = (subjects: LessonSubject[]) => renderInGroup(<AssignmentForm onCreated={() => {}} />, { ...groupData(), subjects });
+  const lesson = show(SUBJECTS);
+  expect(field()).toHaveDisplayValue('Английский язык');
+  lesson.unmount();
+  localStorage.clear();
+  const both = show(SUBJECTS.map((s) => ({ ...s, mine: true })));
+  expect(field()).toHaveDisplayValue('Без предмета');
+  both.unmount();
+  const none = show(SUBJECTS.map((s) => ({ ...s, mine: false })));
+  expect(field()).toHaveDisplayValue('Без предмета');
+  none.unmount();
+  show([]);
+  expect(screen.queryByLabelText('Предмет')).not.toBeInTheDocument();
+});
+
+it('ссылка на срок раскрывает своё задание и ставит на него фокус', async () => {
+  api.mockResolvedValue([MINE[0], { ...MINE[1], subject: { id: 'db', name: 'Базы данных' } }] as never);
+  renderApp(<StudentAssignments />, { route: '/assignments#a1' });
+  const done = await screen.findByRole('button', { name: 'Свернуть: Решить задачи 1–5' });
+  expect(done.closest('li')).toHaveFocus();
+  expect(within(done.closest('li')!).getByText('Базы данных')).toBeVisible();
+});
+
+const due = (id: string, days: number, patch: Partial<Deadline> = {}): Deadline => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return { id, title: `Задание ${id}`, subject: null, dueOn: dateKey(date), status: 'NONE', progress: null, ...patch };
+};
+
+it('на главной: два последних просроченных и три ближайших срока, остальное по ссылке; без долгов блока нет', () => {
+  const list = [
+    due('1', -30), due('2', -9), due('3', -1, { status: 'RETURNED', subject: 'Базы данных' }),
+    due('4', 0), due('5', 1), due('6', 40), due('7', 50),
+  ];
+  const { unmount } = renderApp(<NextDeadlines deadlines={list} />);
+  const links = within(screen.getByRole('region', { name: 'Нужно сдать' })).getAllByRole('link');
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(
+    ['/assignments#2', '/assignments#3', '/assignments#4', '/assignments#5', '/assignments#6', '/assignments'],
+  );
+  expect(links[1]).toHaveTextContent('Базы данныхВернули на доработкуСрок прошёл');
+  expect(links[2]).toHaveTextContent('Сегодня');
+  expect(links[3]).toHaveTextContent('Завтра');
+  expect(links[5]).toHaveTextContent('Все задания (ещё 2)');
+  unmount();
+  expect(renderApp(<NextDeadlines deadlines={[]} />).container).toHaveTextContent('');
 });

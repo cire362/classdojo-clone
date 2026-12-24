@@ -11,6 +11,7 @@ export const AssignmentBody = z
     points: z.coerce.number().int().min(0).max(MAX_POINTS).default(0),
     target: z.enum(['all', 'team', 'students']).default('all'),
     teamId: z.string().min(1).optional(),
+    subjectId: z.string().min(1).max(64).optional(),
     studentIds: z.array(z.string().min(1)).max(200).default([]),
   })
   .refine((a) => a.target !== 'team' || a.teamId, { message: 'Выберите команду', path: ['teamId'] })

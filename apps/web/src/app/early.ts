@@ -74,7 +74,7 @@ if (path !== '/login') {
       if (r === 'STUDENT') {
         get('/student/profile');
         get('/student/news');
-        if (path === '/hero') get('/hero-parts');
+        get(path === '/hero' ? '/hero-parts' : '/student/deadlines');
       }
       if (r === 'PARENT' && path === '/') {
         get('/parent/children');

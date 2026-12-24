@@ -15,7 +15,9 @@ const answer = (students: AttentionStudent[]) => vi.mocked(api).mockResolvedValu
 beforeEach(() => vi.mocked(api).mockReset());
 
 it('на главной: имя с группой, причины и ссылка на карточку; длинный список раскрывается', async () => {
-  const overdue = ['Реферат', 'Практическая 1', 'Практическая 2'].map((title, i) => ({ id: `a${i}`, title, dueOn: '2026-12-01' }));
+  const overdue = ['Реферат', 'Практическая 1', 'Практическая 2'].map((title, i) => ({
+    id: `a${i}`, title, subject: i ? null : 'История', dueOn: '2026-12-01',
+  }));
   answer([student(1, { overdue }), student(2, { unexcused: 0, overdue: overdue.slice(0, 2) }), ...[3, 4, 5, 6, 7].map((i) => student(i))]);
   const { user } = renderApp(<AttentionList />);
   expect(await screen.findByRole('heading', { name: 'Требуют внимания (7)' })).toBeInTheDocument();
@@ -24,7 +26,7 @@ it('на главной: имя с группой, причины и ссылк�
   expect(first).toHaveAttribute('href', '/s/s1');
   expect(first).toHaveTextContent('Студент 1, ИС-21');
   expect(first).toHaveTextContent('Без причины пропущено 4 из 12 уроков');
-  expect(first).toHaveTextContent('Не сдано в срок: 3, «Реферат», «Практическая 1» и ещё 1');
+  expect(first).toHaveTextContent('Не сдано в срок: 3, «Реферат» (История), «Практическая 1» и ещё 1');
   expect(screen.getByRole('link', { name: /Студент 2/ })).not.toHaveTextContent('Без причины');
   expect(screen.queryByRole('link', { name: /Студент 6/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Показать ещё 2' }));

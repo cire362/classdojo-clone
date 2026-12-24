@@ -5,6 +5,7 @@ import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
 import { lockGroup } from '../access/index.js';
 import { addFileRows, fileView, prepareUpload, purgeDeletedFiles, writeUploads, type Upload } from '../files/index.js';
+import { checkGroupSubject } from '../subjects/index.js';
 import { findWorks } from '../works/index.js';
 import type { AssignmentInput } from './schemas.js';
 import { terms } from '../../platform/terms.js';
@@ -19,6 +20,7 @@ export const MAX_ASSIGNMENT_FILES = 5;
 export const ASSIGNMENT_INCLUDE = {
   files: { orderBy: { position: 'asc' } },
   createdBy: { select: { teacher: { select: { name: true } } } },
+  subject: { select: { id: true, name: true } },
 } as const satisfies Prisma.AssignmentInclude;
 
 type Loaded = Prisma.AssignmentGetPayload<{ include: typeof ASSIGNMENT_INCLUDE }>;
@@ -32,6 +34,7 @@ export function assignmentView(a: Loaded): Assignment {
     points: a.points,
     createdAt: a.createdAt.toISOString(),
     author: a.createdBy?.teacher?.name ?? null,
+    subject: a.subject,
     files: a.files.map(fileView),
   };
 }
@@ -58,6 +61,7 @@ async function receivers(groupId: string, input: AssignmentInput) {
 /** Задание с файлами создаётся целиком или никак, как запись ленты */
 export async function createAssignment(groupId: string, accountId: string, input: AssignmentInput, files: File[]) {
   if (files.length > MAX_ASSIGNMENT_FILES) throw new HttpError(400, `К заданию можно приложить не больше ${MAX_ASSIGNMENT_FILES} файлов`);
+  const subjectId = await checkGroupSubject(groupId, input.subjectId);
   const studentIds = await receivers(groupId, input);
   const uploads: Upload[] = [];
   for (const file of files) uploads.push(await prepareUpload(file));
@@ -70,6 +74,7 @@ export async function createAssignment(groupId: string, accountId: string, input
         description: input.description,
         dueOn: input.dueOn ? dbDate(input.dueOn) : null,
         points: input.points,
+        subjectId,
         createdById: accountId,
         students: { createMany: { data: studentIds.map((studentId) => ({ studentId })) } },
       },

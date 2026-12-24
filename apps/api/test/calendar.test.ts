@@ -26,10 +26,11 @@ it('событие видят ученики и родители группы; �
   const titles = (body: { title: string }[]) => body.map((e) => e.title);
   const expected = ['День открытых дверей', 'Контрольная', 'Экскурсия'];
   const fromStudent = await call('GET', '/api/student/events?month=2030-03', { cookie: student });
-  expect(titles(fromStudent.body)).toEqual(expected);
-  expect(fromStudent.body[1]).toMatchObject({ date, time: '09:00', description: 'Глава 3' });
-  expect(titles((await call('GET', `/api/parent/children/${t.students[0].id}/events?month=2030-03`, { cookie: parent })).body)).toEqual(expected);
-  expect(titles((await call('GET', `${path(t)}?month=2030-03`, { cookie: t.cookie })).body)).toEqual(expected);
+  expect(titles(fromStudent.body.events)).toEqual(expected);
+  expect(fromStudent.body.events[1]).toMatchObject({ date, time: '09:00', description: 'Глава 3' });
+  const fromParent = await call('GET', `/api/parent/children/${t.students[0].id}/events?month=2030-03`, { cookie: parent });
+  expect(titles(fromParent.body.events)).toEqual(expected);
+  expect(titles((await call('GET', `${path(t)}?month=2030-03`, { cookie: t.cookie })).body.events)).toEqual(expected);
 });
 
 it('граница месяца и декабрь считаются верно', async () => {
@@ -38,7 +39,7 @@ it('граница месяца и декабрь считаются верно'
   await add(t, { title: 'Последнее', date: '2030-12-31' });
   await add(t, { title: 'Январь', date: '2031-01-01' });
   const list = await call('GET', `${path(t)}?month=2030-12`, { cookie: t.cookie });
-  expect(list.body.map((e: { title: string }) => e.title)).toEqual(['Первое', 'Последнее']);
+  expect(list.body.events.map((e: { title: string }) => e.title)).toEqual(['Первое', 'Последнее']);
 });
 
 it('плохие данные отклоняются', async () => {
@@ -48,6 +49,7 @@ it('плохие данные отклоняются', async () => {
   expect((await add(t, { title: 'x', date: '2030-01-01', time: '25:00' })).status).toBe(400);
   expect((await add(t, { title: 'x', date: '2030-01-01', remindDays: 15 })).status).toBe(400);
   expect((await call('GET', `${path(t)}?month=2030-13`, { cookie: t.cookie })).status).toBe(400);
+  expect((await call('GET', '/api/student/events?month=2030-13', { cookie: await t.studentCookie(0) })).status).toBe(400);
   expect((await call('GET', path(t), { cookie: t.cookie })).status).toBe(400);
 });
 
@@ -115,16 +117,17 @@ it('чужие группы закрыты, в архиве календарь �
   expect((await call('GET', `${path(t)}?month=2030-03`, { cookie: other.cookie })).status).toBe(404);
   expect((await call('DELETE', `${path(other)}/${body.id}`, { cookie: other.cookie })).status).toBe(404);
   expect((await call('GET', `/api/parent/children/${t.students[0].id}/events?month=2030-03`, { cookie: strangerParent })).status).toBe(404);
-  expect((await call('GET', '/api/student/events?month=2030-03', { cookie: await other.studentCookie(0) })).body).toEqual([]);
+  const stranger = await call('GET', '/api/student/events?month=2030-03', { cookie: await other.studentCookie(0) });
+  expect(stranger.body).toEqual({ events: [], deadlines: [] });
   await call('POST', `/api/teacher/groups/${t.group.id}/archive`, { cookie: t.cookie });
   expect((await add(t, { title: 'x', date: '2030-01-01' })).status).toBe(409);
   expect((await call('DELETE', `${path(t)}/${body.id}`, { cookie: t.cookie })).status).toBe(409);
-  expect((await call('GET', `${path(t)}?month=2030-03`, { cookie: t.cookie })).body).toHaveLength(1);
+  expect((await call('GET', `${path(t)}?month=2030-03`, { cookie: t.cookie })).body.events).toHaveLength(1);
 });
 
 it('месяц текущей даты работает для ближайших событий', async () => {
   const t = await setupTeacher(['Маша Иванова']);
   const date = inDays(0);
   await add(t, { title: 'Сегодня', date });
-  expect((await call('GET', `${path(t)}?month=${month(date)}`, { cookie: t.cookie })).body[0].date).toBe(date);
+  expect((await call('GET', `${path(t)}?month=${month(date)}`, { cookie: t.cookie })).body.events[0].date).toBe(date);
 });

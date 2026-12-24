@@ -1,6 +1,7 @@
 import { Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PaintBrushIcon } from '@phosphor-icons/react';
+import { NextDeadlines, fetchDeadlines } from '../../assignments';
 import { LevelUpOverlay, PartPreview, fetchStudentProfile } from '../../hero';
 import { HomePoints } from '../../home';
 import { StudentSchoolGoal } from '../../schoolpoints';
@@ -13,14 +14,19 @@ import { useHeroes } from '../../auth';
 
 
 export function StudentCabinet() {
-  const { data, error, reload } = useLoad(() => fetchStudentProfile(), []);
+  // Сроки грузятся вместе с профилем, чтобы блок не сдвигал готовую страницу; без них кабинет всё равно открывается
+  const { data: loaded, error, reload } = useLoad(
+    () => Promise.all([fetchStudentProfile(), fetchDeadlines().catch(() => [])]),
+    [],
+  );
   const { news, markSeen } = useNews();
   const heroes = useHeroes();
   // Окно остаётся смонтированным после закрытия, чтобы доиграла анимация ухода
   const [levelUpUsed, setLevelUpUsed] = useState(false);
   if (news?.levelUp && !levelUpUsed) setLevelUpUsed(true);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <ProfileSkeleton />;
+  if (!loaded) return <ProfileSkeleton />;
+  const [data, deadlines] = loaded;
 
   const newIds = heroes ? news?.newPartIds ?? [] : [];
   return (
@@ -45,6 +51,8 @@ export function StudentCabinet() {
           <span className="btn btn-primary w-full sm:w-auto">В конструктор</span>
         </Link>
       )}
+
+      <NextDeadlines deadlines={deadlines} />
 
       <ProfileView
         profile={data}

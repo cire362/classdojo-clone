@@ -42,7 +42,7 @@ export async function studentReport(studentId: string, teacherId: string, query:
       select: {
         assignment: {
           select: {
-            title: true, dueOn: true, points: true,
+            title: true, dueOn: true, points: true, subject: { select: { name: true } },
             works: { where: { studentId }, orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, pointEventId: true } },
           },
         },
@@ -65,7 +65,7 @@ export async function studentReport(studentId: string, teacherId: string, query:
       reasons: [...reasons.values()].sort((a, b) => b.earned - a.earned || b.lost - a.lost || a.name.localeCompare(b.name, 'ru')),
       works: works.map((w) => ({ title: w.title, date: dateKey(w.decidedAt!) })),
       assignments: assigned.map(({ assignment: a }) => ({
-        title: a.title,
+        title: a.subject ? `${a.title} (${a.subject.name})` : a.title,
         dueOn: a.dueOn ? dbDateKey(a.dueOn) : null,
         status: a.works[0]?.status ?? ('NONE' as const),
         points: a.works[0]?.pointEventId ? a.points : 0,

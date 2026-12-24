@@ -23,7 +23,7 @@ it('на уроке выбирается дисциплина: баллы ухо
     const summaries = Object.fromEntries(studentIds.map((id) => [id, { todayEarned: 2, totalEarned: 6, level: 1 }]));
     return { value: 2, eventIds: ['e1'], summaries } as never;
   });
-  const data = { ...groupData(), subjects: [PHYSICS] };
+  const data = { ...groupData(), subjects: [{ ...PHYSICS, mine: false }] };
   const { user, unmount } = renderInGroup(<LessonPage />, data);
   const picker = screen.getByLabelText('Предмет');
   expect(picker).toHaveDisplayValue('Без предмета');

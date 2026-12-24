@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { TeacherAssignment } from '../../../lib/api';
 import { prepareAttachments } from '../../../lib/attachments';
 import { dateKey } from '../../../lib/hooks';
+import { suggestedSubject } from '../../../lib/subject';
 import { AttachmentPicker } from '../../../ui/Attachments';
 import { useToast } from '../../../ui/Toast';
 import { useGroup } from '../../groups';
@@ -9,20 +10,23 @@ import { createAssignment, type AssignmentDraft } from '../api';
 import { useTerms } from '../../auth';
 import { cap, type Terms } from '@heroes/shared/terms';
 
-const EMPTY: AssignmentDraft = { title: '', description: '', dueOn: '', points: 0, target: 'all', teamId: '', studentIds: [], files: [] };
+const EMPTY: Omit<AssignmentDraft, 'subjectId'> = {
+  title: '', description: '', dueOn: '', points: 0, target: 'all', teamId: '', studentIds: [], files: [],
+};
 const targets = (t: Terms) => [
   ['all', 'Всей группе'],
   ['team', 'Команде'],
   ['students', `Выбранным ${t.student.many.dat}`],
 ] as const;
 
-/** Новое задание: кому, что сделать, к какому дню и сколько баллов за принятый ответ */
+/** Новое задание: по какой дисциплине, кому, что сделать, к какому дню и сколько баллов за принятый ответ */
 export function AssignmentForm({ onCreated }: { onCreated: (list: TeacherAssignment[]) => void }) {
   const t = useTerms();
   const id = useId();
   const toast = useToast();
   const { data } = useGroup();
-  const [draft, setDraft] = useState<AssignmentDraft>(EMPTY);
+  const empty = () => ({ ...EMPTY, subjectId: suggestedSubject(data.group.id, data.subjects) ?? '' });
+  const [draft, setDraft] = useState<AssignmentDraft>(empty);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<AssignmentDraft>) => setDraft({ ...draft, ...patch });
   const toggleStudent = (studentId: string, on: boolean) =>
@@ -39,7 +43,7 @@ export function AssignmentForm({ onCreated }: { onCreated: (list: TeacherAssignm
       const files = await prepareAttachments(draft.files);
       const clean = { ...draft, title: draft.title.trim(), description: draft.description.trim(), files };
       onCreated(await createAssignment(data.group.id, clean));
-      setDraft(EMPTY);
+      setDraft(empty());
       toast({ text: 'Задание выдано', tone: 'ok' });
     } catch (err) {
       toast({ text: (err as Error).message, tone: 'error' });
@@ -72,6 +76,15 @@ export function AssignmentForm({ onCreated }: { onCreated: (list: TeacherAssignm
           onChange={(e) => set({ description: e.target.value })}
         />
       </div>
+      {data.subjects.length > 0 && (
+        <div>
+          <label className="label" htmlFor={`${id}-subject`}>{cap(t.subject.one.nom)}</label>
+          <select id={`${id}-subject`} className="input" value={draft.subjectId} onChange={(e) => set({ subjectId: e.target.value })}>
+            <option value="">Без {t.subject.one.gen}</option>
+            {data.subjects.map((s) => <option key={s.subject.id} value={s.subject.id}>{s.subject.name}</option>)}
+          </select>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor={`${id}-due`}>Сдать до</label>

@@ -71,7 +71,7 @@ it('просроченные задания: сдал или ждёт прове
     ['Вера Три', ['Реферат', 'Практическая 1', 'Практическая 2']],
     ['Борис Два', ['Реферат', 'Практическая 2']],
   ]);
-  expect(students[0].overdue[0]).toEqual({ id: first.id, title: 'Реферат', dueOn: daysAgo(5) });
+  expect(students[0].overdue[0]).toEqual({ id: first.id, title: 'Реферат', subject: null, dueOn: daysAgo(5) });
   expect(third.title).toBe('Практическая 2');
 });
 

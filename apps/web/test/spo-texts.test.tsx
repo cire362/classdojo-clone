@@ -18,7 +18,7 @@ const api = vi.mocked((await import('../src/lib/api')).api);
 beforeEach(() => {
   api.mockReset();
   api.mockImplementation(async (_, path) =>
-    (path === '/student/works/recipients' ? CURATOR : []) as never);
+    (path === '/student/works/recipients' ? CURATOR : path.includes('/events?') ? { events: [], deadlines: [] } : []) as never);
 });
 
 const works = (kind: InstitutionKind) => renderApp(<TermsProvider kind={kind}><MyWorks /></TermsProvider>);

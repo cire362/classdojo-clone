@@ -1,8 +1,9 @@
-import type { ClassEvent } from '@heroes/shared/api';
+import type { CalendarMonth, ClassEvent } from '@heroes/shared/api';
 import type { Prisma } from '../../generated/prisma/client';
 import { addDays, dbDate, dbDateKey, localDayStart } from '../../platform/dates.js';
 import { prisma } from '../../platform/db.js';
 import { HttpError, notFound } from '../../platform/errors.js';
+import { groupDeadlines, studentDeadlines } from '../assignments/index.js';
 import { dropScheduledPost, schedulePost } from '../feed/index.js';
 
 export type EventData = Pick<ClassEvent, 'title' | 'description' | 'date' | 'time' | 'remindDays'>;
@@ -28,17 +29,27 @@ function monthRange(month: string) {
   return { gte: dbDate(`${month}-01`), lt: new Date(Date.UTC(year, number, 1)) };
 }
 
-export async function monthEvents(groupId: string, month: string): Promise<ClassEvent[]> {
+async function groupEvents(groupId: string, date: ReturnType<typeof monthRange>): Promise<ClassEvent[]> {
   const events = await prisma.classEvent.findMany({
-    where: { groupId, date: monthRange(month) },
+    where: { groupId, date },
     orderBy: [{ date: 'asc' }, { time: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
   });
   return events.map(view);
 }
 
-export async function studentEvents(studentId: string, month: string): Promise<ClassEvent[]> {
+/** Месяц группы для преподавателя: события и сроки всех заданий */
+export async function groupMonth(groupId: string, month: string): Promise<CalendarMonth> {
+  const range = monthRange(month);
+  const [events, deadlines] = await Promise.all([groupEvents(groupId, range), groupDeadlines(groupId, range)]);
+  return { events, deadlines };
+}
+
+/** Месяц ученика: события его группы и сроки выданных ему заданий */
+export async function studentMonth(studentId: string, month: string): Promise<CalendarMonth> {
+  const range = monthRange(month);
   const { groupId } = await prisma.student.findUniqueOrThrow({ where: { id: studentId }, select: { groupId: true } });
-  return monthEvents(groupId, month);
+  const [events, deadlines] = await Promise.all([groupEvents(groupId, range), studentDeadlines(studentId, { dueOn: range })]);
+  return { events, deadlines };
 }
 
 function reminderText(data: EventData) {

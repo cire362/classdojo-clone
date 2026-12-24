@@ -1,4 +1,6 @@
-import { api, type AssignmentDetail, type ParentAssignment, type StudentAssignment, type TeacherAssignment } from '../../lib/api';
+import {
+  api, type AssignmentDetail, type Deadline, type ParentAssignment, type StudentAssignment, type TeacherAssignment,
+} from '../../lib/api';
 
 const base = (groupId: string) => `/teacher/groups/${groupId}/assignments`;
 
@@ -8,6 +10,8 @@ export type AssignmentDraft = {
   /** YYYY-MM-DD или пусто */
   dueOn: string;
   points: number;
+  /** Дисциплина группы или пусто */
+  subjectId: string;
   target: 'all' | 'team' | 'students';
   teamId: string;
   studentIds: string[];
@@ -24,6 +28,7 @@ export function createAssignment(groupId: string, draft: AssignmentDraft) {
   data.append('description', draft.description);
   if (draft.dueOn) data.append('dueOn', draft.dueOn);
   data.append('points', String(draft.points));
+  if (draft.subjectId) data.append('subjectId', draft.subjectId);
   data.append('target', draft.target);
   if (draft.target === 'team') data.append('teamId', draft.teamId);
   if (draft.target === 'students') draft.studentIds.forEach((id) => data.append('studentId', id));
@@ -37,6 +42,9 @@ export const decideAnswer = (groupId: string, id: string, workId: string, status
   api<AssignmentDetail>('PUT', `${base(groupId)}/${id}/answers/${workId}`, { status, comment });
 
 export const deleteAssignment = (groupId: string, id: string) => api<TeacherAssignment[]>('DELETE', `${base(groupId)}/${id}`);
+
+/** Что осталось сдать к сроку, без текста заданий; новые задания увиденными не отмечает */
+export const fetchDeadlines = () => api<Deadline[]>('GET', '/student/deadlines');
 
 export const fetchStudentAssignments = () => api<StudentAssignment[]>('GET', '/student/assignments');
 

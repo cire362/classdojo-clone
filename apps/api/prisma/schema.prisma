@@ -134,6 +134,7 @@ model Subject {
   sessions  AttendanceSession[]
   streams   Stream[]
   works     StudentWork[]
+  assignments Assignment[]
 
   @@unique([schoolId, name])
 }
@@ -963,9 +964,14 @@ model Assignment {
   students    AssignmentStudent[]
   files       StoredFile[]
   works       StudentWork[]
+  /// Дисциплина группы, по которой выдано задание
+  subjectId   String?
+  subject     Subject?            @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@index([groupId, createdAt])
+  @@index([groupId, dueOn])
   @@index([createdById])
+  @@index([subjectId])
 }
 
 model AssignmentStudent {
