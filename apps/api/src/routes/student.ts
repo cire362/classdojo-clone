@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { requireRole, type AppEnv } from '../platform/auth.js';
+import { studentScheduleRoutes } from '../modules/schedule/index.js';
 import { studentCalendarRoutes } from '../modules/calendar/index.js';
 import { studentFeedRoutes } from '../modules/feed/index.js';
 import { studentHeroRoutes } from '../modules/hero/index.js';
@@ -26,6 +27,7 @@ export const studentRoutes = new Hono<AppEnv>()
   .route('/', studentHomeRoutes)
   .route('/', studentRewardRoutes)
   .route('/', studentCalendarRoutes)
+  .route('/', studentScheduleRoutes)
   .route('/', studentFeedRoutes)
   .route('/', studentWorkRoutes)
   .route('/', studentAssignmentRoutes)

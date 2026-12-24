@@ -62,7 +62,7 @@ it('преподаватель колледжа создаёт поток из �
 /** Сервер отвечает за ту дату и то занятие, о которых спросили */
 const asked = (path: string) => {
   const query = new URLSearchParams(path.split('?')[1]);
-  return { date: query.get('date')!, lesson: Number(query.get('lesson')) };
+  return { date: query.get('date')!, lesson: Number(query.get('lesson')) || 1 };
 };
 
 it('занятие потока: баллы всему потоку и отметка посещаемости по всем группам', async () => {

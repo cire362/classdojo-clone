@@ -6,13 +6,14 @@ import type { AttendanceFlow } from '../hooks/useAttendance';
 import { dayLabel, shiftDays, uploadText } from '../labels';
 import { useTerms } from '../../auth';
 import { cap, nthLesson } from '@heroes/shared/terms';
+import { LESSONS_PER_DAY } from '@heroes/shared/schedule';
 
 /** Выбор дня и урока, фото группы и отправка на подсчёт */
 export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
   const t = useTerms();
   const {
     data, phase, preview, error, loadError, reloadDay, date, setDate, setLesson, confirmDelete, setConfirmDelete,
-    photoRef, abortRef, upload, statusRef, cameraInput, galleryInput, day, lessons, currentLesson, nextLesson,
+    photoRef, abortRef, upload, statusRef, cameraInput, galleryInput, day, lessons, planned, numbers, currentLesson, nextLesson,
     multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile,
   } = flow;
   const { lesson: { one: lesson }, lessonNeuter: neuter } = t;
@@ -56,24 +57,28 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
             </label>
           </div>
         </fieldset>
-        {lessons.length > 0 && (
+        {numbers.length > 0 && (
           <fieldset className="space-y-2">
             <legend className="label">{cap(lesson.nom)}</legend>
             <div className="flex flex-wrap items-center gap-2">
-              {lessons.map((l) => (
-                <button
-                  key={l.lesson}
-                  className={`tab ${currentLesson === l.lesson ? 'active' : 'bg-surface-2'}`}
-                  onClick={() => setLesson(l.lesson)}
-                  aria-pressed={currentLesson === l.lesson}
-                >
-                  {nthLesson(t, l.lesson)}
-                  <span className="text-xs opacity-70 tabular-nums">
-                    {l.presentCount}/{l.studentsTotal}
-                  </span>
-                </button>
-              ))}
-              {nextLesson <= 8 && (
+              {numbers.map((n) => {
+                const marked = lessons.find((l) => l.lesson === n);
+                return (
+                  <button
+                    key={n}
+                    className={`tab max-w-full ${currentLesson === n ? 'active' : 'bg-surface-2'}`}
+                    onClick={() => setLesson(n)}
+                    aria-pressed={currentLesson === n}
+                  >
+                    {nthLesson(t, n)}
+                    {/* У отмеченного — сколько пришло, у остальных — что стоит в расписании */}
+                    <span className="min-w-0 max-w-40 truncate text-xs font-medium tabular-nums">
+                      {marked ? `${marked.presentCount}/${marked.studentsTotal}` : planned.find((l) => l.lesson === n)?.subject.name}
+                    </span>
+                  </button>
+                );
+              })}
+              {nextLesson <= LESSONS_PER_DAY && (
                 <button
                   className={`tab ${currentLesson === nextLesson ? 'active' : 'bg-surface-2'}`}
                   onClick={() => setLesson(nextLesson)}
@@ -93,7 +98,7 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
                 {alreadyMarked}{day.session.subject && ` (${day.session.subject.name})`}: были{' '}
                 {day.session.presentStudentIds.length} из {day.session.markedStudentIds.length}. Новая отметка заменит
                 прежнюю, баллы за посещение не задвоятся. В списке будет подставлена прежняя отметка.
-                {nextLesson <= 8 && ` Если это ${neuter ? 'другое' : 'другой'} ${lesson.nom}, выберите «Ещё ${lesson.nom}».`}
+                {nextLesson <= LESSONS_PER_DAY && ` Если это ${neuter ? 'другое' : 'другой'} ${lesson.nom}, выберите «Ещё ${lesson.nom}».`}
               </span>
             </p>
             <button className="btn btn-ghost btn-sm -ml-3 text-minus hover:bg-minus-bg hover:text-minus" onClick={() => setConfirmDelete(true)}>
@@ -104,7 +109,8 @@ export function AttendanceStart({ flow }: { flow: AttendanceFlow }) {
           currentLesson > 1 && (
             <p className="flex items-start gap-2 rounded-xl bg-surface-2 px-4 py-3 text-sm">
               <InfoIcon size={20} className="mt-px shrink-0" />
-              Новая отметка: {nthLesson(t, currentLesson)} за {dayLabel(date)}. Каждый отмеченный получит ещё +1 за посещение.
+              Новая отметка: {nthLesson(t, currentLesson)} за {dayLabel(date)}.{' '}
+              Каждый отмеченный получит {lessons.length > 0 && 'ещё '}+1 за посещение.
             </p>
           )
         )}

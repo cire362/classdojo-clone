@@ -38,7 +38,7 @@ export async function renameSubject(schoolId: string, id: string, name: string) 
   return schoolSubjects(schoolId);
 }
 
-/** Дисциплина уходит из групп; баллы и отметки остаются, только без дисциплины */
+/** Дисциплина уходит из групп и их расписаний; баллы и отметки остаются, только без дисциплины */
 export async function deleteSubject(schoolId: string, id: string) {
   const { count } = await prisma.subject.deleteMany({ where: { id, schoolId } });
   if (!count) throw notFound('Дисциплина не найдена');
@@ -58,9 +58,12 @@ export async function groupSubjects(groupId: string): Promise<GroupSubject[]> {
   const rows = await prisma.groupSubject.findMany({
     where: { groupId },
     orderBy: { subject: { name: 'asc' } },
-    select: { id: true, subject: { select: { id: true, name: true } }, teacher: { select: { id: true, name: true } } },
+    select: {
+      id: true, subject: { select: { id: true, name: true } }, teacher: { select: { id: true, name: true } },
+      _count: { select: { schedule: true } },
+    },
   });
-  return rows;
+  return rows.map(({ _count, ...row }) => ({ ...row, scheduled: _count.schedule }));
 }
 
 /** Учреждение группы — учреждение её создателя */
@@ -85,7 +88,10 @@ export async function setGroupSubject(group: { id: string; teacherId: string }, 
   return groupSubjects(group.id);
 }
 
-/** Дисциплина уходит из группы; доступ преподавателя-соавтора убирается отдельно, в составе преподавателей */
+/**
+ * Дисциплина уходит из группы вместе со своими занятиями в расписании; доступ преподавателя-соавтора убирается отдельно,
+ * в составе преподавателей
+ */
 export async function removeGroupSubject(groupId: string, id: string) {
   const { count } = await prisma.groupSubject.deleteMany({ where: { id, groupId } });
   if (!count) throw notFound('Дисциплина не найдена');

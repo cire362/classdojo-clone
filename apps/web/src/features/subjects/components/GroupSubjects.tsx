@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { TrashIcon } from '@phosphor-icons/react';
 import { cap } from '@heroes/shared/terms';
 import type { GroupSubject } from '../../../lib/api';
-import { useLoad } from '../../../lib/hooks';
+import { pluralize, useLoad } from '../../../lib/hooks';
 import { useToast } from '../../../ui/Toast';
 import { useTerms } from '../../auth';
 import { createSubject, fetchSchoolTeachers, fetchSubjects, removeGroupSubject, setGroupSubject } from '../api';
@@ -25,6 +25,8 @@ export function GroupSubjects({ groupId, subjects, canEdit, onChange }: {
   const teachers = useLoad(() => (canEdit ? fetchSchoolTeachers() : Promise.resolve([])), [canEdit]);
   const [form, setForm] = useState({ subjectId: '', name: '', teacherId: '' });
   const [busy, setBusy] = useState(false);
+  // Дисциплина из расписания убирается со второго нажатия: вместе с ней уйдут её занятия
+  const [removing, setRemoving] = useState<string | null>(null);
   const title = cap(t.subject.many.nom);
   const subjectList = Array.isArray(catalog.data) ? catalog.data : [];
   const teacherList = Array.isArray(teachers.data) ? teachers.data : [];
@@ -39,6 +41,11 @@ export function GroupSubjects({ groupId, subjects, canEdit, onChange }: {
     } finally {
       setBusy(false);
     }
+  }
+
+  function remove(s: GroupSubject) {
+    setRemoving(null);
+    void run(() => removeGroupSubject(groupId, s.id));
   }
 
   function add(e: FormEvent) {
@@ -67,13 +74,27 @@ export function GroupSubjects({ groupId, subjects, canEdit, onChange }: {
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-semibold">{s.subject.name}</span>
                 <span className="block text-sm text-ink-soft">{s.teacher.name}</span>
+                {removing === s.id && (
+                  <span className="mt-2 block space-y-2 text-sm" role="alert">
+                    <span className="block">
+                      Из расписания {pluralize(s.scheduled, 'уйдёт', 'уйдут', 'уйдёт')} {s.scheduled}{' '}
+                      {pluralize(s.scheduled, t.lesson.one.nom, t.lesson.one.gen, t.lesson.many.gen)}.
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => remove(s)}>
+                        Убрать вместе с ними
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRemoving(null)}>Оставить</button>
+                    </span>
+                  </span>
+                )}
               </span>
-              {canEdit && (
+              {canEdit && removing !== s.id && (
                 <button
                   className="icon-btn hover:text-minus"
                   aria-label={`Убрать «${s.subject.name}»`}
                   disabled={busy}
-                  onClick={() => run(() => removeGroupSubject(groupId, s.id))}
+                  onClick={() => (s.scheduled ? setRemoving(s.id) : remove(s))}
                 >
                   <TrashIcon size={20} />
                 </button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isPresent } from '@heroes/shared/attendance';
+import { LESSONS_PER_DAY } from '@heroes/shared/schedule';
 import type { StreamBoard } from '../../../lib/api';
 import { dateKey, pluralize, useLoad } from '../../../lib/hooks';
 import { ErrorBox } from '../../../ui';
@@ -7,18 +8,19 @@ import { useToast } from '../../../ui/Toast';
 import { MarkSelect, useMarks } from '../../attendance';
 import { fetchStreamAttendance, saveStreamAttendance } from '../api';
 
-const LESSONS = [1, 2, 3, 4, 5, 6, 7, 8];
+const LESSONS = Array.from({ length: LESSONS_PER_DAY }, (_, i) => i + 1);
 
 /** Отметка занятия потока: каждая группа получает свою отметку за этот урок */
 export function StreamAttendance({ streamId, groups }: { streamId: string; groups: StreamBoard['groups'] }) {
   const toast = useToast();
   const [date, setDate] = useState(() => dateKey());
-  const [lesson, setLesson] = useState(1);
+  // null — занятие потока по расписанию, его номер приходит с отметкой
+  const [lesson, setLesson] = useState<number | null>(null);
   const marks = useMarks();
   const [busy, setBusy] = useState(false);
   const { data, error, reload } = useLoad(() => fetchStreamAttendance(streamId, date, lesson), [streamId, date, lesson]);
   // Пока отметки другой даты или занятия загружаются, на экране прежние: их нельзя записать в новый урок
-  const ready = data?.date === date && data.lesson === lesson;
+  const ready = data?.date === date && (lesson === null || data.lesson === lesson);
   const everyone = groups.flatMap((g) => g.students.map((s) => s.id));
   const { restore } = marks;
   useEffect(() => {
@@ -28,9 +30,11 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
   }, [data]);
 
   async function save() {
+    if (!data) return;
     setBusy(true);
     try {
-      const res = await saveStreamAttendance(streamId, { date, lesson, ...marks.body() });
+      const res = await saveStreamAttendance(streamId, { date, lesson: data.lesson, ...marks.body() });
+      setLesson(data.lesson);
       toast({ text: `Отмечено: ${res.presentCount} из ${res.studentsTotal}`, tone: 'ok' });
       await reload();
     } catch (err) {
@@ -51,12 +55,21 @@ export function StreamAttendance({ streamId, groups }: { streamId: string; group
             className="input"
             max={dateKey()}
             value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              setDate(e.target.value);
+              setLesson(null);
+            }}
           />
         </div>
         <div>
           <label className="label" htmlFor="stream-lesson">Номер занятия</label>
-          <select id="stream-lesson" className="input" value={lesson} onChange={(e) => setLesson(Number(e.target.value))}>
+          <select
+            id="stream-lesson"
+            className="input"
+            value={lesson ?? data?.lesson ?? 1}
+            onChange={(e) => setLesson(Number(e.target.value))}
+          >
             {LESSONS.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>

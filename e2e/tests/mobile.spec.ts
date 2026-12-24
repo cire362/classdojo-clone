@@ -29,9 +29,9 @@ test('страницы преподавателя и ученика помеща
   try {
     await loginUi(page, TEACHER.login, TEACHER.password);
     await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible();
-    const groupTabs = ['attendance', 'students', 'reasons', 'stats', 'rewards', 'feed', 'calendar', 'works', 'assignments', 'world', 'print'];
+    const groupTabs = ['attendance', 'students', 'reasons', 'stats', 'rewards', 'feed', 'schedule', 'calendar', 'works', 'assignments', 'world', 'print'];
     const paths = [
-      '/', '/messages', '/settings', '/materials', '/reward-requests', '/school', `/s/${g.credentials[0].id}`,
+      '/', '/schedule', '/messages', '/settings', '/materials', '/reward-requests', '/school', `/s/${g.credentials[0].id}`,
       `/s/${g.credentials[0].id}/hero`,
       `/g/${g.id}`, ...groupTabs.map(tab => `/g/${g.id}/${tab}`),
     ];
@@ -43,7 +43,9 @@ test('страницы преподавателя и ученика помеща
     const student = await (await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 375, height: 812 } })).newPage();
     await loginUi(student, s.login, s.password);
     await expect(student.getByRole('link', { name: 'Собрать героя' })).toBeVisible();
-    const studentPaths = ['/', '/hero', '/shop', '/feed', '/calendar', '/works', '/assignments', '/world', '/notifications', '/settings'];
+    const studentPaths = [
+      '/', '/hero', '/shop', '/feed', '/schedule', '/calendar', '/works', '/assignments', '/world', '/notifications', '/settings',
+    ];
     for (const width of [320, 375, 768, 1024]) {
       await student.setViewportSize({ width, height: 812 });
       for (const path of studentPaths) await pageFits(student, path);
@@ -111,10 +113,13 @@ test('длинные названия дисциплин и дополнител
   await page.getByRole('link', { name: /^ИС-21/ }).click();
   await expect(page.getByRole('combobox', { name: 'Дисциплина' })).toBeVisible();
   await expectFits(page);
+  // Демо-группа с настоящим расписанием: главная, неделя преподавателя и вкладка группы
+  const group = new URL(page.url()).pathname;
+  for (const path of ['/', '/schedule', `${group}/schedule`, `${group}/attendance`]) await pageFits(page, path);
   await page.getByRole('button', { name: 'Выйти' }).click();
   await loginUi(page, 'anastasiya.b', process.env.SEED_STUDENT_PASSWORD ?? 'hero12345');
   await expect(page.getByRole('link', { name: 'Сообщения', exact: true })).toBeVisible();
-  for (const path of ['/', '/chat', '/school', '/school-messages', '/settings']) await pageFits(page, path);
+  for (const path of ['/', '/schedule', '/chat', '/school', '/school-messages', '/settings']) await pageFits(page, path);
 });
 
 

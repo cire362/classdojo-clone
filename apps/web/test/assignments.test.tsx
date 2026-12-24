@@ -120,8 +120,8 @@ it('ученик видит новые задания раскрытыми и с
 });
 
 const SUBJECTS: LessonSubject[] = [
-  { id: 'l1', subject: { id: 'db', name: 'Базы данных' }, teacher: { id: 't1', name: 'Игорь Ершов' }, mine: true },
-  { id: 'l2', subject: { id: 'en', name: 'Английский язык' }, teacher: { id: 't2', name: 'Ольга Белова' }, mine: false },
+  { id: 'l1', subject: { id: 'db', name: 'Базы данных' }, teacher: { id: 't1', name: 'Игорь Ершов' }, mine: true, scheduled: 0 },
+  { id: 'l2', subject: { id: 'en', name: 'Английский язык' }, teacher: { id: 't2', name: 'Ольга Белова' }, mine: false, scheduled: 0 },
 ];
 const field = () => screen.getByLabelText('Предмет');
 
@@ -143,10 +143,10 @@ it('дисциплина из урока важнее своей; ведёт д�
   expect(field()).toHaveDisplayValue('Английский язык');
   lesson.unmount();
   localStorage.clear();
-  const both = show(SUBJECTS.map((s) => ({ ...s, mine: true })));
+  const both = show(SUBJECTS.map((s) => ({ ...s, mine: true, scheduled: 0 })));
   expect(field()).toHaveDisplayValue('Без предмета');
   both.unmount();
-  const none = show(SUBJECTS.map((s) => ({ ...s, mine: false })));
+  const none = show(SUBJECTS.map((s) => ({ ...s, mine: false, scheduled: 0 })));
   expect(field()).toHaveDisplayValue('Без предмета');
   none.unmount();
   show([]);

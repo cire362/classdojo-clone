@@ -3,6 +3,7 @@ import { act, screen } from '@testing-library/react';
 import { AttendancePage } from '../src/pages/teacher/Attendance';
 import type { AttendanceDay, LessonSubject } from '../src/lib/api';
 import { dateKey } from '../src/lib/hooks';
+import { rememberSubject } from '../src/lib/subject';
 import { groupData, renderInGroup } from './group-harness';
 
 vi.mock('../src/lib/api', async (orig) => ({ ...(await orig<typeof import('../src/lib/api')>()), api: vi.fn() }));
@@ -12,7 +13,7 @@ let day: AttendanceDay;
 
 beforeEach(() => {
   localStorage.clear();
-  day = { date: '', lesson: 1, lessons: [], session: null };
+  day = { date: '', lesson: 1, scheduled: [], lessons: [], session: null };
   vi.mocked(api).mockImplementation(async (method: string, path: string) => {
     if (method === 'GET' && path.startsWith('/teacher/groups/g1/attendance?date=')) {
       const date = new URLSearchParams(path.split('?')[1]).get('date')!;
@@ -31,11 +32,11 @@ const lastSave = () =>
     peopleOnPhoto: number | null;
     subjectId?: string | null;
   };
-const DB: LessonSubject = { id: 'l1', subject: { id: 'db', name: 'Базы данных' }, teacher: { id: 't1', name: 'Игорь Ершов' }, mine: true };
+const DB: LessonSubject = { id: 'l1', subject: { id: 'db', name: 'Базы данных' }, teacher: { id: 't1', name: 'Игорь Ершов' }, mine: true, scheduled: 0 };
 const ENGLISH: LessonSubject = { ...DB, id: 'l2', subject: { id: 'en', name: 'Английский язык' }, mine: false };
 const withSubjects = () => ({ ...groupData(), subjects: [DB, ENGLISH] });
 const marked = (subject: { id: string; name: string } | null): AttendanceDay => ({
-  date: '', lesson: 1, lessons: [{ lesson: 1, presentCount: 2, studentsTotal: 2, peopleOnPhoto: null }],
+  date: '', lesson: 1, scheduled: [], lessons: [{ lesson: 1, presentCount: 2, studentsTotal: 2, peopleOnPhoto: null }],
   session: {
     subject, peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s1', 's2'], markedStudentIds: ['s1', 's2'], notes: {},
   },
@@ -82,7 +83,7 @@ describe('дисциплина отметки', () => {
     await save(user);
     expect(lastSave().subjectId).toBeNull();
     unmount();
-    day = { date: '', lesson: 1, lessons: [], session: null };
+    day = { date: '', lesson: 1, scheduled: [], lessons: [], session: null };
     await review();
     expect(picker()).toHaveDisplayValue('Базы данных');
   });
@@ -98,6 +99,43 @@ describe('дисциплина отметки', () => {
   it('у группы без дисциплин выбора нет', async () => {
     await review(groupData());
     expect(screen.queryByRole('combobox', { name: 'Предмет' })).not.toBeInTheDocument();
+  });
+});
+
+describe('отметка по расписанию', () => {
+  const plan = [{ lesson: 1, subject: DB.subject, room: '' }, { lesson: 2, subject: ENGLISH.subject, room: '212' }];
+
+  it('занятия дня уже перечислены, открыто нужное, его дисциплина уходит с отметкой', async () => {
+    day = { date: '', lesson: 2, scheduled: plan, lessons: [], session: null };
+    const { user } = renderInGroup(<AttendancePage />, withSubjects(), 'attendance');
+    expect(await screen.findByRole('button', { name: /^1-й урок\s*Базы данных/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^2-й урок\s*Английский язык/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Каждый отмеченный получит \+1 за посещение/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Без фото' }));
+    expect(picker()).toHaveDisplayValue('Английский язык');
+    await save(user);
+    expect(lastSave()).toMatchObject({ lesson: 2, subjectId: 'en' });
+  });
+
+  it('выбор с экрана занятия остаётся за своим занятием', async () => {
+    rememberSubject('g1', null, 2);
+    day = { date: '', lesson: 1, scheduled: plan, lessons: [], session: null };
+    const { user } = await review();
+    expect(picker()).toHaveDisplayValue('Базы данных');
+    await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    day = { ...day, lesson: 2 };
+    await user.click(screen.getByRole('button', { name: /^2-й урок/ }));
+    await user.click(screen.getByRole('button', { name: 'Без фото' }));
+    expect(picker()).toHaveDisplayValue('Без предмета');
+  });
+
+  it('за вчера дисциплина строго по расписанию, сегодняшняя замена не мешает', async () => {
+    rememberSubject('g1', null, 2);
+    day = { date: '', lesson: 2, scheduled: plan, lessons: [], session: null };
+    const { user } = renderInGroup(<AttendancePage />, withSubjects(), 'attendance');
+    await user.click(await screen.findByRole('button', { name: 'Вчера' }));
+    await user.click(await screen.findByRole('button', { name: 'Без фото' }));
+    expect(picker()).toHaveDisplayValue('Английский язык');
   });
 });
 
@@ -127,7 +165,7 @@ describe('отметка посещаемости', () => {
 
   it('повторная отметка подставляет прежние опоздания и причины', async () => {
     day = {
-      date: '', lesson: 1, lessons: [{ lesson: 1, presentCount: 1, studentsTotal: 2, peopleOnPhoto: null }],
+      date: '', lesson: 1, scheduled: [], lessons: [{ lesson: 1, presentCount: 1, studentsTotal: 2, peopleOnPhoto: null }],
       session: {
         subject: null, peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'],
         notes: { s1: 'SICK', s2: 'LATE' },
@@ -155,6 +193,7 @@ describe('отметка посещаемости', () => {
     day = {
       date: '',
       lesson: 1,
+      scheduled: [],
       lessons: [{ lesson: 1, presentCount: 1, studentsTotal: 2, peopleOnPhoto: 2 }],
       session: {
         subject: null, peopleOnPhoto: 2, subtractedTeacher: true, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'], notes: {},
@@ -179,7 +218,7 @@ describe('отметка посещаемости', () => {
     const session = {
       subject: null, peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'], notes: {},
     };
-    await act(async () => answer({ date: dateKey(), lesson: 1, lessons: [], session }));
+    await act(async () => answer({ date: dateKey(), lesson: 1, scheduled: [], lessons: [], session }));
     expect(await screen.findByRole('heading', { name: 'Отмечено 1 из 2' })).toBeInTheDocument();
   });
 

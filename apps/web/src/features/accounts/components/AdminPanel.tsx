@@ -17,10 +17,11 @@ import { SchoolStaff } from './SchoolStaff';
 import { SchoolTeachers } from './SchoolTeachers';
 import { SchoolTitle } from './SchoolTitle';
 import { TeacherRequests } from './TeacherRequests';
+import { BellsSettings } from '../../schedule';
 import { AdminSubjects } from '../../subjects';
 import { LeaderDashboard } from '../../dashboard';
 
-type Tab = 'overview' | 'teachers' | 'inbox' | 'groups' | 'departments' | 'subjects' | 'points' | 'feed' | 'staff' | 'password';
+type Tab = 'overview' | 'teachers' | 'inbox' | 'groups' | 'departments' | 'subjects' | 'bells' | 'points' | 'feed' | 'staff' | 'password';
 const tabs = (t: Terms): [Tab, string][] => [
   ['overview', 'Обзор'],
   ['teachers', 'Преподаватели'],
@@ -28,6 +29,7 @@ const tabs = (t: Terms): [Tab, string][] => [
   ['groups', `${cap(t.group.many.nom)} ${t.org.one.gen}`],
   ...(t.kind === 'SCHOOL' ? [] : [['departments', cap(t.department.many.nom)] as [Tab, string]]),
   ['subjects', cap(t.subject.many.nom)],
+  ['bells', 'Звонки'],
   ['points', `Баллы ${t.org.one.gen}`],
   ['feed', `Лента ${t.org.one.gen}`],
   ['staff', 'Администрация'],
@@ -110,6 +112,7 @@ export function AdminPanel() {
       )}
       {tab === 'departments' && <Departments canEdit={manager} />}
       {tab === 'subjects' && <AdminSubjects canEdit={manager} />}
+      {tab === 'bells' && <BellsSettings canEdit={manager} />}
       {tab === 'points' && <SchoolPointsPanel canEdit={manager} />}
       {tab === 'feed' && <AdminSchoolFeed canWrite={manager} />}
       {tab === 'staff' && <SchoolStaff isDirector={school.role === 'DIRECTOR'} />}

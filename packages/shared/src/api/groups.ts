@@ -2,6 +2,7 @@
 import type { HeroParts } from '../hero/catalog.js';
 import type { Deadline } from './assignments.js';
 import type { Hero } from './profile.js';
+import type { ScheduledLesson } from './schedule.js';
 
 export interface GroupListItem {
   id: string;
@@ -97,6 +98,8 @@ export interface GroupDetails {
   classGoal: ClassGoal | null;
   /** Дисциплины группы и их преподаватели */
   subjects: LessonSubject[];
+  /** Занятие этого преподавателя, которое сейчас идёт по расписанию; null — сегодня его нет */
+  lessonNow: ScheduledLesson | null;
   plan: LessonPlan;
   group: {
     id: string;
@@ -139,6 +142,8 @@ export interface GroupSubject {
   id: string;
   subject: { id: string; name: string };
   teacher: { id: string; name: string };
+  /** Сколько раз стоит в расписании: вместе с дисциплиной уйдут и эти занятия */
+  scheduled: number;
 }
 
 /** Дисциплина группы глазами преподавателя: mine — ведёт её он сам */

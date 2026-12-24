@@ -25,6 +25,7 @@ export function groupData(overrides: Partial<GroupDetails['group']> = {}): Group
     ],
     classGoal: null,
     subjects: [],
+    lessonNow: null,
     plan: { steps: [], current: 0 },
     teams: [],
     pendingRewards: 0,

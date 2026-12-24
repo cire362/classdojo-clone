@@ -10,6 +10,7 @@
     "./api": "./src/api/index.ts",
     "./attendance": "./src/attendance.ts",
     "./attention": "./src/attention.ts",
+    "./schedule": "./src/schedule.ts",
     "./terms": "./src/terms.ts",
     "./world": "./src/world.ts",
     "./icons": "./src/icons.ts"

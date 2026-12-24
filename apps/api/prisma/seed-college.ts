@@ -1,6 +1,7 @@
 /**
  * Демо-колледж — главная аудитория продукта: студенты СПО. Отделение, группа второго курса со специальностью,
- * куратор и преподаватель дисциплины, три дисциплины, две недели пар с посещаемостью и баллами и задания со сроками.
+ * куратор и преподаватель дисциплины, три дисциплины, расписание со звонками, две недели пар с посещаемостью и баллами
+ * и задания со сроками.
  * Идемпотентно: если директор колледжа уже есть, ничего не меняется.
  */
 import { randomHero } from '@heroes/shared';
@@ -16,6 +17,12 @@ const CURATOR_LOGIN = 'kurator';
 const LECTURER_LOGIN = 'prepod';
 
 const ABSENCES = [null, 'SICK', 'EXCUSED'] as const;
+const BELLS = [
+  { start: '08:30', end: '10:00' },
+  { start: '10:10', end: '11:40' },
+  { start: '12:10', end: '13:40' },
+  { start: '13:50', end: '15:20' },
+];
 const STUDENTS = [
   'Анастасия Белова',
   'Богдан Зайцев',
@@ -40,6 +47,7 @@ export async function ensureDemoCollege(teacherPassword: string, studentPassword
       name: 'Колледж информационных технологий',
       kind: 'COLLEGE',
       heroes: true,
+      lessonTimes: BELLS,
       admins: {
         create: {
           name: 'Директор колледжа',
@@ -80,6 +88,20 @@ export async function ensureDemoCollege(teacherPassword: string, studentPassword
   });
   // Преподаватель дисциплины ведёт пары в группе как соавтор
   await prisma.groupTeacher.create({ data: { groupId: group.id, teacherId: lecturer.id } });
+
+  // Занятия во все будни, чтобы главная преподавателя и студента не пустовала; третья пара среды чередуется
+  const week: [weekday: number, lesson: number, subject: { id: string }, room: string, week?: 'ODD' | 'EVEN'][] = [
+    [1, 1, algorithms, '305'], [1, 2, databases, '305'], [1, 3, english, '212'],
+    [2, 1, english, '212'], [2, 2, algorithms, '305'],
+    [3, 1, databases, '305'], [3, 2, english, '212'], [3, 3, algorithms, '307', 'ODD'], [3, 3, databases, '307', 'EVEN'],
+    [4, 1, databases, '305'], [4, 2, algorithms, '305'], [4, 3, english, '212'],
+    [5, 1, english, '212'], [5, 2, databases, '305'],
+  ];
+  await prisma.scheduleSlot.createMany({
+    data: week.map(([weekday, lessonNumber, subject, room, parity]) => ({
+      groupId: group.id, subjectId: subject.id, weekday, lessonNumber, room, week: parity ?? 'EVERY',
+    })),
+  });
 
   const studentHash = await hashPassword(studentPassword);
   const taken = new Set((await prisma.account.findMany({ select: { login: true } })).map((a) => a.login));

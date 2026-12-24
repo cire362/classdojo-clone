@@ -40,7 +40,7 @@ export function LessonBoard() {
   const [teamMode, setTeamMode] = useTeamMode(data.group.id);
   const [teamsOpen, setTeamsOpen] = useState(false);
   const teamView = teamMode && data.teams.length > 0;
-  const [subjectId, chooseSubject] = useLessonSubject(data.group.id, data.subjects);
+  const [subjectId, chooseSubject] = useLessonSubject(data.group.id, data.subjects, data.lessonNow);
   const { bursts, award } = useAward(subjectId, () => {
     setSelected(new Set());
     setSelectMode(false);

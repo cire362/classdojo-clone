@@ -4,6 +4,7 @@ import { GearSixIcon, PaintBrushIcon } from '@phosphor-icons/react';
 import { NextDeadlines, fetchDeadlines } from '../../assignments';
 import { LevelUpOverlay, PartPreview, fetchStudentProfile } from '../../hero';
 import { HomePoints } from '../../home';
+import { NextLessons, fetchSchedule } from '../../schedule';
 import { StudentSchoolGoal } from '../../schoolpoints';
 import { ProfileView } from './ProfileView';
 import { ErrorBox } from '../../../ui';
@@ -12,11 +13,10 @@ import { pluralize, useLoad } from '../../../lib/hooks';
 import { useNews } from '../../news';
 import { useHeroes } from '../../auth';
 
-
 export function StudentCabinet() {
-  // Сроки грузятся вместе с профилем, чтобы блок не сдвигал готовую страницу; без них кабинет всё равно открывается
+  // Расписание и сроки грузятся вместе с профилем, чтобы не сдвигать готовую страницу; без них кабинет всё равно открывается
   const { data: loaded, error, reload } = useLoad(
-    () => Promise.all([fetchStudentProfile(), fetchDeadlines().catch(() => [])]),
+    () => Promise.all([fetchStudentProfile(), fetchDeadlines().catch(() => []), fetchSchedule().catch(() => null)]),
     [],
   );
   const { news, markSeen } = useNews();
@@ -26,7 +26,7 @@ export function StudentCabinet() {
   if (news?.levelUp && !levelUpUsed) setLevelUpUsed(true);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!loaded) return <ProfileSkeleton />;
-  const [data, deadlines] = loaded;
+  const [data, deadlines, schedule] = loaded;
 
   const newIds = heroes ? news?.newPartIds ?? [] : [];
   return (
@@ -51,6 +51,8 @@ export function StudentCabinet() {
           <span className="btn btn-primary w-full sm:w-auto">В конструктор</span>
         </Link>
       )}
+
+      <NextLessons schedule={schedule} />
 
       <NextDeadlines deadlines={deadlines} />
 

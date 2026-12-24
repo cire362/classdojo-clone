@@ -15,7 +15,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const PHYSICS: GroupSubject = { id: 'l1', subject: { id: 'phys', name: 'Физика' }, teacher: { id: 't2', name: 'Ольга Петровна' } };
+const PHYSICS: GroupSubject = {
+  id: 'l1', subject: { id: 'phys', name: 'Физика' }, teacher: { id: 't2', name: 'Ольга Петровна' }, scheduled: 0,
+};
 const CATALOG: Subject[] = [{ id: 'phys', name: 'Физика', groups: 1 }];
 
 it('на уроке выбирается дисциплина: баллы уходят с ней, выбор запоминается для группы', async () => {
@@ -87,6 +89,53 @@ describe('какая дисциплина подставляется', () => {
     expect(currentSubject('g1', lessonSubjects(false, true))).toBe('math');
     expect(currentSubject('g1', lessonSubjects(false, false))).toBe('phys');
   });
+});
+
+describe('дисциплина по расписанию', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const now = (lesson: number, id: string) => ({ lesson, subject: { id, name: id }, room: '' });
+
+  it('важнее единственной своей; замена действует на это занятие, следующее снова по расписанию', () => {
+    const subjects = lessonSubjects(true, true);
+    expect(currentSubject('g1', subjects, now(1, 'math'))).toBe('math');
+    rememberSubject('g1', 'phys', 1);
+    expect(currentSubject('g1', subjects, now(1, 'math'))).toBe('phys');
+    expect(currentSubject('g1', subjects, now(2, 'math'))).toBe('math');
+    rememberSubject('g1', null, 2);
+    expect(currentSubject('g1', subjects, now(2, 'math'))).toBeNull();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 7 * 24 * 3600 * 1000);
+    expect(currentSubject('g1', subjects, now(2, 'math'))).toBe('math');
+  });
+
+  it('стоит на экране урока сразу, а когда начался следующий урок, меняется сама', async () => {
+    const data = { ...groupData(), subjects: lessonSubjects(true, true), lessonNow: now(1, 'math') };
+    const { user, unmount } = renderInGroup(<LessonPage />, data);
+    expect(screen.getByLabelText('Предмет')).toHaveDisplayValue('Математика');
+    await user.selectOptions(screen.getByLabelText('Предмет'), 'Физика');
+    unmount();
+    const same = renderInGroup(<LessonPage />, data);
+    expect(screen.getByLabelText('Предмет')).toHaveDisplayValue('Физика');
+    same.unmount();
+    renderInGroup(<LessonPage />, { ...data, lessonNow: now(2, 'math') });
+    expect(screen.getByLabelText('Предмет')).toHaveDisplayValue('Математика');
+  });
+});
+
+it('дисциплина из расписания убирается со второго нажатия', async () => {
+  api.mockResolvedValue([] as never);
+  const { user } = renderApp(
+    <TermsProvider kind="COLLEGE">
+      <GroupSubjects groupId="g1" subjects={[{ ...PHYSICS, scheduled: 3 }]} canEdit onChange={async () => {}} />
+    </TermsProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Убрать «Физика»' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Из расписания уйдут 3 занятия.');
+  await user.click(screen.getByRole('button', { name: 'Оставить' }));
+  expect(api).not.toHaveBeenCalledWith('DELETE', expect.anything());
+  await user.click(screen.getByRole('button', { name: 'Убрать «Физика»' }));
+  await user.click(screen.getByRole('button', { name: 'Убрать вместе с ними' }));
+  expect(api).toHaveBeenCalledWith('DELETE', '/teacher/groups/g1/subjects/l1');
 });
 
 it('без дисциплин у группы выбора на уроке нет', () => {

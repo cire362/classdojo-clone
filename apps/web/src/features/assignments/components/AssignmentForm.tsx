@@ -25,7 +25,7 @@ export function AssignmentForm({ onCreated }: { onCreated: (list: TeacherAssignm
   const id = useId();
   const toast = useToast();
   const { data } = useGroup();
-  const empty = () => ({ ...EMPTY, subjectId: currentSubject(data.group.id, data.subjects) ?? '' });
+  const empty = () => ({ ...EMPTY, subjectId: currentSubject(data.group.id, data.subjects, data.lessonNow) ?? '' });
   const [draft, setDraft] = useState<AssignmentDraft>(empty);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<AssignmentDraft>) => setDraft({ ...draft, ...patch });

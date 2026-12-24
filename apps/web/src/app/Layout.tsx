@@ -87,6 +87,11 @@ export function AppLayout() {
       Календарь
     </NavLink>
   );
+  const scheduleLink = (
+    <NavLink to="/schedule" className={navClass}>
+      Расписание
+    </NavLink>
+  );
   const feedLink = (
     <NavLink to="/feed" className={navClass}>
       Лента
@@ -203,6 +208,7 @@ export function AppLayout() {
             {feedLink}
             {worksLink}
             {assignmentsLink}
+            {scheduleLink}
             {calendarLink}
           </TabNav>
         )}

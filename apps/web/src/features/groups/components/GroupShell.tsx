@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import { ChunkErrorBoundary } from '../../../ui/ChunkErrorBoundary';
 import {
-  ArchiveIcon, ArrowLeftIcon, CalendarBlankIcon, CameraIcon, ChartBarIcon, ClipboardTextIcon, GiftIcon, ListChecksIcon,
+  ArchiveIcon, ArrowLeftIcon, CalendarBlankIcon, CameraIcon, ChartBarIcon, ClipboardTextIcon, ClockIcon, GiftIcon, ListChecksIcon,
   MegaphoneIcon, NotebookIcon, SparkleIcon, UsersThreeIcon,
 } from '@phosphor-icons/react';
 import { CardGridSkeleton, ErrorBox, Skeleton } from '../../../ui';
@@ -23,6 +23,7 @@ const TABS = [
   { to: 'stats', label: 'Статистика', icon: ChartBarIcon },
   { to: 'rewards', label: 'Награды', icon: GiftIcon },
   { to: 'feed', label: 'Лента', icon: MegaphoneIcon },
+  { to: 'schedule', label: 'Расписание', icon: ClockIcon },
   { to: 'calendar', label: 'Календарь', icon: CalendarBlankIcon },
   { to: 'assignments', label: 'Задания', icon: ClipboardTextIcon },
   { to: 'world', label: 'Мир', icon: SparkleIcon },

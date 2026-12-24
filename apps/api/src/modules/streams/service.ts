@@ -10,6 +10,7 @@ import { groupsOf } from '../access/index.js';
 import { attendanceForDate, saveAttendance } from '../attendance/index.js';
 import { awardPoints, cardSummaries } from '../points/index.js';
 import { manualReason, manualReasons, matchingReason } from '../reasons/index.js';
+import { dayPlan, suggestLesson } from '../schedule/index.js';
 import { checkSchoolSubject, groupsWithSubject } from '../subjects/index.js';
 
 /**
@@ -152,8 +153,25 @@ export async function awardInStream(teacherId: string, accountId: string, id: st
   return { value: reason.value, summaries };
 }
 
-export async function streamAttendance(teacherId: string, id: string, date: string, lesson: number): Promise<StreamAttendance> {
+/**
+ * Занятие потока по расписанию: дисциплина потока, общая для его групп по времени. Практика той же дисциплины
+ * стоит только у одной группы, поэтому берётся, лишь когда общего занятия нет. Без расписания — первое
+ */
+async function streamLesson(stream: { subjectId: string | null; groupIds: string[] }, date: string): Promise<number> {
+  const plans = await Promise.all(stream.groupIds.map(async (groupId) => {
+    const { all, times } = await dayPlan(groupId, date);
+    return { groupId, times, lessons: all.filter((l) => l.subject.id === stream.subjectId) };
+  }));
+  const [first, ...rest] = plans.filter((p) => p.lessons.length);
+  if (!first) return 1;
+  const common = first.lessons.filter((l) => rest.every((p) => p.lessons.some((other) => other.lesson === l.lesson)));
+  const { lessons: marked } = await attendanceForDate(first.groupId, date);
+  return suggestLesson(common.length ? common : first.lessons, first.times, date, marked.map((l) => l.lesson)) ?? 1;
+}
+
+export async function streamAttendance(teacherId: string, id: string, date: string, asked?: number): Promise<StreamAttendance> {
   const stream = await activeStream(teacherId, id);
+  const lesson = asked ?? (await streamLesson(stream, date));
   const days = await Promise.all(stream.groupIds.map((groupId) => attendanceForDate(groupId, date, lesson)));
   return {
     date,

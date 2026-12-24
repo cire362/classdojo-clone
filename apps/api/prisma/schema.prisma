@@ -120,6 +120,10 @@ model School {
   networkId String?
   network   Network? @relation(fields: [networkId], references: [id], onDelete: SetNull)
   materials Material[]
+  /// Звонки: [{ start: «08:30», end: «10:00» }] по порядку занятий; пусто — не заданы
+  lessonTimes Json    @default("[]")
+  /// Первая неделя сентября чётная (знаменатель); обычно она нечётная
+  evenWeekFirst Boolean @default(false)
 }
 
 /// Дисциплина (предмет) учреждения: общий каталог, из которого группы выбирают свои
@@ -149,10 +153,35 @@ model GroupSubject {
   teacherId String
   teacher   Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  schedule  ScheduleSlot[]
 
   @@unique([groupId, subjectId])
   @@index([teacherId])
   @@index([subjectId])
+}
+
+enum LessonWeek {
+  EVERY
+  ODD
+  EVEN
+}
+
+/// Занятие в расписании группы: повторяется каждую неделю или через неделю. Преподавателя знает дисциплина группы,
+/// вместе с ней занятие уходит из расписания
+model ScheduleSlot {
+  id           String       @id @default(cuid())
+  groupId      String
+  subjectId    String
+  groupSubject GroupSubject @relation(fields: [groupId, subjectId], references: [groupId, subjectId], onDelete: Cascade)
+  /// 1 — понедельник, 7 — воскресенье
+  weekday      Int
+  lessonNumber Int
+  week         LessonWeek   @default(EVERY)
+  room         String       @default("")
+  createdAt    DateTime     @default(now())
+
+  @@unique([groupId, weekday, lessonNumber, week])
+  @@index([groupId, subjectId])
 }
 
 /// Поток преподавателя: занятие (лекция) сразу для нескольких групп

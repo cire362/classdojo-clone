@@ -46,7 +46,7 @@ export const streamRoutes = new Hono<AppEnv>()
   .get('/streams/:id/attendance', async (c) => {
     const date = c.req.query('date') ?? dateKey();
     if (!isDateKey(date)) throw new HttpError(400, 'Дата в формате ГГГГ-ММ-ДД');
-    const lesson = parse(lessonNumber, c.req.query('lesson') ?? '1');
+    const lesson = parse(lessonNumber.optional(), c.req.query('lesson'));
     return c.json(await streamAttendance(c.get('user').teacherId!, c.req.param('id'), date, lesson));
   })
   .post('/streams/:id/attendance', async (c) => {

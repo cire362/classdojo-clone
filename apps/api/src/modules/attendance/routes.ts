@@ -49,7 +49,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     if (!isDateKey(date)) throw new HttpError(400, 'Дата в формате ГГГГ-ММ-ДД');
     const lessonRaw = c.req.query('lesson');
     const lesson = lessonRaw === undefined ? undefined : parse(lessonNumber, lessonRaw);
-    return c.json(await attendanceForDate(group.id, date, lesson));
+    return c.json(await attendanceForDate(group.id, date, lesson, c.get('user').teacherId!));
   })
   .delete('/groups/:id/attendance', async (c) => {
     const group = await teacherGroup(c.get('user'), c.req.param('id'), { writable: true });

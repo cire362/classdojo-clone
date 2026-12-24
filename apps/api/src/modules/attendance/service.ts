@@ -1,14 +1,13 @@
-import type { AttendanceDay, GroupDetails } from '@heroes/shared/api';
+import type { AttendanceDay, GroupDetails, ScheduledLesson } from '@heroes/shared/api';
 import { noteFits, type AttendanceNote } from '@heroes/shared/attendance';
 import { prisma } from '../../platform/db.js';
 import { addDays, dateKey, dbDate, dbDateKey, localDayStart, startOfDay } from '../../platform/dates.js';
 import { HttpError } from '../../platform/errors.js';
 import { lockGroup } from '../access/index.js';
 import { attendanceReason } from '../reasons/index.js';
+import { dayPlan, suggestLesson } from '../schedule/index.js';
 import { terms } from '../../platform/terms.js';
 import { cap } from '@heroes/shared/terms';
-
-export const MAX_LESSONS_PER_DAY = 8;
 
 /** Отмечать можно сегодня и задним числом, но не в будущем и не старше года */
 export function checkAttendanceDate(date: string) {
@@ -32,19 +31,26 @@ export async function todayAttendance(groupId: string): Promise<GroupDetails['to
 
 /**
  * Отметки группы за день: список уже отмеченных уроков и подробности по выбранному.
- * Если урок не указан, берётся последний отмеченный (или первый, если отметок нет).
+ * Если урок не указан, берётся урок преподавателя по расписанию, затем любой урок группы: он мог прийти на замену.
+ * Без расписания — последний отмеченный или первый.
  */
-export async function attendanceForDate(groupId: string, date: string, lesson?: number): Promise<AttendanceDay> {
-  const sessions = await prisma.attendanceSession.findMany({
-    where: { groupId, date: dbDate(date) },
-    orderBy: { lessonNumber: 'asc' },
-    include: { subject: { select: { id: true, name: true } }, records: { select: { studentId: true, present: true, note: true } } },
-  });
-  const chosen = lesson ?? sessions.at(-1)?.lessonNumber ?? 1;
+export async function attendanceForDate(groupId: string, date: string, lesson?: number, teacherId?: string): Promise<AttendanceDay> {
+  const [sessions, plan] = await Promise.all([
+    prisma.attendanceSession.findMany({
+      where: { groupId, date: dbDate(date) },
+      orderBy: { lessonNumber: 'asc' },
+      include: { subject: { select: { id: true, name: true } }, records: { select: { studentId: true, present: true, note: true } } },
+    }),
+    dayPlan(groupId, date, teacherId),
+  ]);
+  const marked = sessions.map((s) => s.lessonNumber);
+  const suggest = (lessons: ScheduledLesson[]) => suggestLesson(lessons, plan.times, date, marked);
+  const chosen = lesson ?? suggest(plan.own) ?? suggest(plan.all) ?? marked.at(-1) ?? 1;
   const session = sessions.find((s) => s.lessonNumber === chosen) ?? null;
   return {
     date,
     lesson: chosen,
+    scheduled: plan.all,
     lessons: sessions.map((s) => ({
       lesson: s.lessonNumber,
       presentCount: s.records.filter((r) => r.present).length,
