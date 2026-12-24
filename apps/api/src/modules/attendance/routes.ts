@@ -1,3 +1,4 @@
+import { ABSENCE_NOTES } from '@heroes/shared/attendance';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -5,20 +6,22 @@ import type { AppEnv } from '../../platform/auth.js';
 import { dateKey, isDateKey } from '../../platform/dates.js';
 import { env } from '../../platform/env.js';
 import { HttpError, parse } from '../../platform/errors.js';
-import { teacherGroup } from '../access/index.js';
+import { teacherGroup, teacherStudent } from '../access/index.js';
 import { checkGroupSubject } from '../subjects/index.js';
+import { excuseAbsences } from './absences.service.js';
 import { countPeople } from './detector.js';
-import { MAX_LESSONS_PER_DAY, attendanceForDate, checkAttendanceDate, deleteAttendance, saveAttendance } from './service.js';
+import { AttendanceBase, day, lessonNumber } from './schemas.js';
+import { attendanceForDate, checkAttendanceDate, deleteAttendance, saveAttendance } from './service.js';
 
-const lessonNumber = z.coerce.number().int().min(1).max(MAX_LESSONS_PER_DAY);
-const AttendanceBody = z.object({
-  date: z.string().refine(isDateKey, 'Дата в формате ГГГГ-ММ-ДД').optional(),
-  lesson: lessonNumber.default(1),
+const AttendanceBody = AttendanceBase.extend({
   presentStudentIds: z.array(z.string().min(1).max(64)).max(200),
   peopleOnPhoto: z.number().int().min(0).max(500).nullable(),
   subtractedTeacher: z.boolean(),
   subjectId: z.string().min(1).max(64).nullable().optional(),
 });
+const AbsencesBody = z
+  .object({ from: day, to: day, note: z.enum(ABSENCE_NOTES).nullable() })
+  .refine((b) => b.from <= b.to, 'Начало периода позже конца');
 
 /** Посещаемость группы. Роль проверяет сборка routes/teacher.ts */
 export const attendanceRoutes = new Hono<AppEnv>()
@@ -65,10 +68,17 @@ export const attendanceRoutes = new Hono<AppEnv>()
       date,
       lesson: body.lesson,
       presentStudentIds: body.presentStudentIds,
+      notes: body.notes,
       peopleOnPhoto: body.peopleOnPhoto,
       subtractedTeacher: body.subtractedTeacher,
       subjectId: await checkGroupSubject(group.id, body.subjectId),
       createdById: c.get('user').accountId,
     });
     return c.json(result, 201);
+  })
+  .put('/students/:id/absences', async (c) => {
+    const user = c.get('user');
+    const student = await teacherStudent(user, c.req.param('id'));
+    const body = parse(AbsencesBody, await c.req.json().catch(() => null));
+    return c.json(await excuseAbsences({ teacherId: user.teacherId!, studentId: student.id, groupId: student.groupId, ...body }));
   });

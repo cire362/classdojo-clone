@@ -25,6 +25,10 @@ export interface Stats {
     attended: number;
     sessions: number;
     attendanceRate: number | null;
+    late: number;
+    missed: number;
+    /** Пропуски без причины */
+    unexcused: number;
   }[];
   sessions: {
     id: string;

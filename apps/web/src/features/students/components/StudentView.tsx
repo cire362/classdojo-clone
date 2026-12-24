@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ArrowsLeftRightIcon, ChatsCircleIcon, KeyIcon, PaintBrus
 import type { Credentials, HistoryEvent } from '../../../lib/api';
 import { IssueCardsButton } from '../../codes';
 import { HeroEditor } from '../../hero';
+import { AbsenceReason } from './AbsenceReason';
 import { MoveStudentModal } from './MoveStudentModal';
 import { ParentAccessCard } from './ParentAccess';
 import { ProfileView } from '../../profile';
@@ -51,6 +52,9 @@ export function StudentProfileView() {
         isOwn={false}
         onDeleteEvent={data.student.group.archivedAt ? undefined : setToDelete}
         portfolioEdit={portfolioEdit}
+        attendanceActions={!data.student.group.archivedAt && (
+          <AbsenceReason studentId={data.student.id} records={data.attendance.records} onSaved={reload} />
+        )}
         actions={
           <>
             {data.student.group.heroes && (

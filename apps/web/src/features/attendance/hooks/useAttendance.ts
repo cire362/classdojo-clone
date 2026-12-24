@@ -9,6 +9,7 @@ import { prepareImage } from '../../../lib/photo';
 import { currentSubject } from '../../../lib/subject';
 import { useTerms } from '../../auth';
 import { nthLesson } from '@heroes/shared/terms';
+import { useMarks } from './useMarks';
 
 /** Дисциплина уходит, только если выбрана: без неё запрос прежний */
 const withSubject = (subjectId: string | null) => (subjectId ? { subjectId } : {});
@@ -29,7 +30,7 @@ export function useAttendance() {
   const [preview, setPreview] = useState<string | null>(null);
   const [detection, setDetection] = useState<Detection | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [present, setPresent] = useState<Set<string>>(new Set());
+  const marks = useMarks();
   const [subtract, setSubtract] = useState(data.group.subtractTeacher);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>(0);
@@ -104,7 +105,7 @@ export function useAttendance() {
     setError(null);
     setDetection(det);
     // Если за этот день уже отмечали, подставляем прежнюю отметку, иначе все присутствуют
-    setPresent(new Set(prev ? prev.presentStudentIds : data.students.map((s) => s.id)));
+    marks.restore(data.students.map((s) => s.id), prev);
     setPhase('review');
   }
 
@@ -186,14 +187,14 @@ export function useAttendance() {
           saveAttendance(data.group.id, {
             date,
             lesson: currentLesson,
-            presentStudentIds: [...present],
+            ...marks.body(),
             peopleOnPhoto: detection?.count ?? null,
             subtractedTeacher: detection ? subtract : false,
             ...withSubject(currentSubject(data.group.id, data.subjects)),
           }),
         { onStatus: setSaveStatus },
       );
-      setSaved(present.size);
+      setSaved(marks.present.length);
       dropPhoto();
       setDetection(null);
       setPhase('saved');
@@ -216,7 +217,7 @@ export function useAttendance() {
 
   return {
     data, phase, setPhase, preview, detection, error, loadError, reloadDay: existing.reload,
-    present, setPresent, subtract, saving, saved, date, setDate, setLesson,
+    marks, subtract, saving, saved, date, setDate, setLesson,
     confirmDelete, setConfirmDelete, photoRef, abortRef, upload, saveStatus, statusRef, cameraInput, galleryInput, isToday, day, lessons,
     currentLesson, nextLesson, multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile, changeSubtract, save, cancelReview,
   };

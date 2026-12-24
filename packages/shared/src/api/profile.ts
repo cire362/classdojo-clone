@@ -1,4 +1,5 @@
 /** Типы ответов API: герой, профиль ученика и кабинет родителя */
+import type { AttendanceTotals, Mark } from '../attendance.js';
 import type { StudentBadge } from '../badges.js';
 import type { HeroParts } from '../hero/catalog.js';
 import type { LevelInfo } from '../levels.js';
@@ -51,7 +52,7 @@ export interface Profile {
   level: LevelInfo;
   points: { today: PointsSum; week: PointsSum; total: PointsSum };
   history: HistoryEvent[];
-  attendance: { attended: number; total: number; records: { date: string; lesson: number; present: boolean }[] };
+  attendance: AttendanceTotals & { records: (Mark & { date: string; lesson: number })[] };
 }
 
 export interface StudentNews {
@@ -71,12 +72,7 @@ export interface WeeklySummary {
   isCurrent: boolean;
   points: PointsSum & { events: number };
   reasons: { name: string; emoji: string; earned: number; lost: number; count: number }[];
-  attendance: {
-    total: number;
-    attended: number;
-    missed: number;
-    records: { id: string; date: string; lesson: number; present: boolean; groupName: string }[];
-  };
+  attendance: AttendanceTotals & { records: (Mark & { id: string; date: string; lesson: number; groupName: string })[] };
 }
 
 /** Ребёнок в кабинете родителя */

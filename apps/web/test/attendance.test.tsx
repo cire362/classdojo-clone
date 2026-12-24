@@ -25,11 +25,50 @@ beforeEach(() => {
 const lastSave = () =>
   vi.mocked(api).mock.calls.filter(([m, p]) => m === 'POST' && p === '/teacher/groups/g1/attendance').at(-1)?.[2] as {
     presentStudentIds: string[];
+    notes: Record<string, string>;
     lesson: number;
     peopleOnPhoto: number | null;
   };
 
 describe('отметка посещаемости', () => {
+  it('опоздание и причины: выбор в строке меняет присутствие и уходит на сервер, переключатель снимает уточнение', async () => {
+    const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
+    await user.click(await screen.findByRole('button', { name: 'Без фото' }));
+    const [masha, petya] = ['Маша Иванова', 'Петя Смирнов'].map((name) => screen.getByRole('combobox', { name: `Отметка: ${name}` }));
+    await user.selectOptions(masha!, 'опоздал');
+    await user.selectOptions(petya!, 'болеет');
+    expect(screen.getByRole('heading', { name: 'Отмечено 1 из 2' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Маша Иванова присутствует' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Петя Смирнов присутствует' })).not.toBeChecked();
+
+    // «Все» возвращает отсутствующих, но не стирает опоздание
+    await user.click(screen.getByRole('button', { name: 'Все' }));
+    expect(masha).toHaveValue('LATE');
+    expect(petya).toHaveValue('PRESENT');
+    await user.selectOptions(petya!, 'уважительная причина');
+    await user.click(screen.getByRole('checkbox', { name: 'Маша Иванова присутствует' }));
+    expect(masha).toHaveValue('ABSENT');
+    await user.selectOptions(masha!, 'опоздал');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(/сохранена/)).toBeInTheDocument();
+    expect(lastSave()).toMatchObject({ presentStudentIds: ['s1'], notes: { s1: 'LATE', s2: 'EXCUSED' } });
+  });
+
+  it('повторная отметка подставляет прежние опоздания и причины', async () => {
+    day = {
+      date: '', lesson: 1, lessons: [{ lesson: 1, presentCount: 1, studentsTotal: 2, peopleOnPhoto: null }],
+      session: {
+        peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'],
+        notes: { s1: 'SICK', s2: 'LATE' },
+      },
+    };
+    const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
+    await screen.findByText(/уже отмечено/);
+    await user.click(screen.getByRole('button', { name: 'Без фото' }));
+    expect(await screen.findByRole('combobox', { name: 'Отметка: Маша Иванова' })).toHaveValue('SICK');
+    expect(screen.getByRole('combobox', { name: 'Отметка: Петя Смирнов' })).toHaveValue('LATE');
+  });
+
   it('без фото: по умолчанию все присутствуют, снятая отметка уходит на сервер', async () => {
     const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
     await user.click(await screen.findByRole('button', { name: 'Без фото' }));
@@ -46,7 +85,7 @@ describe('отметка посещаемости', () => {
       date: '',
       lesson: 1,
       lessons: [{ lesson: 1, presentCount: 1, studentsTotal: 2, peopleOnPhoto: 2 }],
-      session: { peopleOnPhoto: 2, subtractedTeacher: true, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'] },
+      session: { peopleOnPhoto: 2, subtractedTeacher: true, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'], notes: {} },
     };
     const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
     expect(await screen.findByText(/уже отмечено: были 1 из 2/)).toBeInTheDocument();
@@ -64,7 +103,7 @@ describe('отметка посещаемости', () => {
     const { user } = renderInGroup(<AttendancePage />, groupData(), 'attendance');
     await user.click(await screen.findByRole('button', { name: 'Без фото' }));
     expect(screen.queryByRole('heading', { name: /Отмечено/ })).not.toBeInTheDocument();
-    const session = { peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'] };
+    const session = { peopleOnPhoto: null, subtractedTeacher: false, presentStudentIds: ['s2'], markedStudentIds: ['s1', 's2'], notes: {} };
     await act(async () => answer({ date: dateKey(), lesson: 1, lessons: [], session }));
     expect(await screen.findByRole('heading', { name: 'Отмечено 1 из 2' })).toBeInTheDocument();
   });

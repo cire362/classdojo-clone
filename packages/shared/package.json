@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api/index.ts",
+    "./attendance": "./src/attendance.ts",
     "./terms": "./src/terms.ts",
     "./world": "./src/world.ts",
     "./icons": "./src/icons.ts"

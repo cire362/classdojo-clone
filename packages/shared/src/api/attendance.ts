@@ -1,4 +1,5 @@
 /** Типы ответов API: посещаемость */
+import type { AttendanceNote } from '../attendance.js';
 
 export interface Detection {
   count: number;
@@ -17,5 +18,7 @@ export interface AttendanceDay {
     subtractedTeacher: boolean;
     presentStudentIds: string[];
     markedStudentIds: string[];
+    /** Опоздания и причины пропусков: только у кого есть уточнение */
+    notes: Record<string, AttendanceNote>;
   } | null;
 }

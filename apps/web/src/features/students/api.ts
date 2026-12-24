@@ -9,6 +9,7 @@ import {
   type PortfolioItem,
   type Profile,
 } from '../../lib/api';
+import type { AbsenceNote } from '@heroes/shared/attendance';
 import type { ImportPreview } from './components/ImportStudentsModal';
 
 export const addStudents = (groupId: string, names: string[]) =>
@@ -22,6 +23,10 @@ export function previewImport(groupId: string, file: File) {
 
 export const updateStudent = (studentId: string, data: { name: string; noPhotos: boolean }) =>
   api('PATCH', `/teacher/students/${studentId}`, data);
+
+/** Причина всех пропусков за период; null — без причины */
+export const excuseAbsences = (studentId: string, body: { from: string; to: string; note: AbsenceNote | null }) =>
+  api<{ updated: number }>('PUT', `/teacher/students/${studentId}/absences`, body);
 
 export const deleteStudent = (studentId: string) => api('DELETE', `/teacher/students/${studentId}`);
 

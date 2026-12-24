@@ -15,6 +15,7 @@ const DIRECTOR_PASSWORD = process.env.SEED_COLLEGE_PASSWORD ?? 'college12345';
 const CURATOR_LOGIN = 'kurator';
 const LECTURER_LOGIN = 'prepod';
 
+const ABSENCES = [null, 'SICK', 'EXCUSED'] as const;
 const STUDENTS = [
   'Анастасия Белова',
   'Богдан Зайцев',
@@ -122,7 +123,13 @@ export async function ensureDemoCollege(teacherPassword: string, studentPassword
       data: {
         groupId: group.id, date: dbDate(dateKey(day)), lessonNumber: pair.lesson, peopleOnPhoto: null, subtractedTeacher: false,
         studentsTotal: students.length, createdById: pair.by.accountId, subjectId: pair.subject.id,
-        records: { create: students.map((s) => ({ studentId: s.id, present: present.includes(s) })) },
+        records: {
+          create: students.map((s, i) => {
+            const here = present.includes(s);
+            // Немного опозданий и причин пропусков, чтобы отчёты было на чём посмотреть
+            return { studentId: s.id, present: here, note: here ? (i % 5 === pair.daysAgo % 5 ? 'LATE' : null) : ABSENCES[i % 3] };
+          }),
+        },
       },
     });
     for (const s of present) {

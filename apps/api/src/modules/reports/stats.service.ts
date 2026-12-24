@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { levelForPoints } from '@heroes/shared';
 import type { Stats } from '@heroes/shared/api';
+import { attendanceTotals, type AttendanceNote, type Mark } from '@heroes/shared/attendance';
 import { prisma } from '../../platform/db.js';
 import { addDays, dbDate, dbDateKey, localDayStart } from '../../platform/dates.js';
 import { terms } from '../../platform/terms.js';
@@ -34,7 +35,7 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
     prisma.attendanceSession.findMany({
       where: { groupId, date: { gte: dbDate(from), lte: dbDate(to) } },
       orderBy: [{ date: 'asc' }, { lessonNumber: 'asc' }],
-      include: { records: { select: { studentId: true, present: true } } },
+      include: { records: { select: { studentId: true, present: true, note: true } } },
     }),
   ]);
 
@@ -42,16 +43,13 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
   const minusMap = new Map(minus.map((r) => [r.studentId, -(r._sum.value ?? 0)]));
   const allMap = new Map(allTimeEarned.map((r) => [r.studentId, r._sum.value ?? 0]));
 
-  const attendance = new Map<string, { marked: number; attended: number }>();
-  for (const { studentId, present } of sessions.flatMap((ses) => ses.records)) {
-    const a = attendance.get(studentId) ?? { marked: 0, attended: 0 };
-    attendance.set(studentId, { marked: a.marked + 1, attended: a.attended + (present ? 1 : 0) });
-  }
+  const marks = new Map<string, Mark[]>(students.map((s) => [s.id, []]));
+  for (const record of sessions.flatMap((ses) => ses.records)) marks.get(record.studentId)?.push(record);
 
   const rows = students.map((s) => {
     const earned = plusMap.get(s.id) ?? 0;
     const lost = minusMap.get(s.id) ?? 0;
-    const { marked, attended } = attendance.get(s.id) ?? { marked: 0, attended: 0 };
+    const { total, attended, late, missed, unexcused } = attendanceTotals(marks.get(s.id)!);
     return {
       id: s.id,
       name: s.name,
@@ -61,8 +59,11 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
       net: earned - lost,
       level: levelForPoints(allMap.get(s.id) ?? 0).level,
       attended,
-      sessions: marked,
-      attendanceRate: marked ? attended / marked : null,
+      sessions: total,
+      attendanceRate: total ? attended / total : null,
+      late,
+      missed,
+      unexcused,
     };
   });
 
@@ -82,6 +83,9 @@ export async function groupStats(groupId: string, from: string, to: string): Pro
     })),
   };
 }
+
+/** Буквы, как в бумажном журнале */
+const NOTE_SIGNS: Record<AttendanceNote, string> = { LATE: 'О', SICK: 'Б', EXCUSED: 'У' };
 
 const HEADER_FILL: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B1F4B' } };
 
@@ -108,7 +112,7 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
 
   // Лист 1 — сводка
   const summary = wb.addWorksheet('Сводка', { views: [{ state: 'frozen', ySplit: 3 }] });
-  summary.mergeCells('A1:H1');
+  summary.mergeCells('A1:K1');
   summary.getCell('A1').value = `Группа «${groupName}», ${fmtDate(from)} - ${fmtDate(to)}`;
   summary.getCell('A1').font = { bold: true, size: 14 };
   summary.columns = [
@@ -120,10 +124,16 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
     { key: 'level', width: 9 },
     { key: 'attended', width: 14 },
     { key: 'rate', width: 14 },
+    { key: 'late', width: 12 },
+    { key: 'missed', width: 12 },
+    { key: 'unexcused', width: 14 },
   ];
   const head = summary.getRow(3);
   const attendedTitle = `Был на ${terms().lesson.many.prep}`;
-  head.values = [cap(terms().student.one.nom), 'Логин', 'Плюсы', 'Минусы', 'Итого', 'Уровень', attendedTitle, 'Посещаемость'];
+  head.values = [
+    cap(terms().student.one.nom), 'Логин', 'Плюсы', 'Минусы', 'Итого', 'Уровень', attendedTitle, 'Посещаемость',
+    'Опоздания', 'Пропуски', 'Без причины',
+  ];
   styleHeader(head);
   for (const s of stats.students) {
     const row = summary.addRow({
@@ -135,6 +145,9 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
       level: s.level,
       attended: s.sessions ? `${s.attended} из ${s.sessions}` : 'нет отметок',
       rate: s.attendanceRate,
+      late: s.late,
+      missed: s.missed,
+      unexcused: s.unexcused,
     });
     row.getCell('rate').numFmt = '0%';
   }
@@ -152,12 +165,13 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
   styleHeader(attHead);
   // Ученика не было в списке урока (пришёл в группу позже): это не пропуск, итог его тоже не считает
   const records = await prisma.attendance.findMany({
-    where: { sessionId: { in: stats.sessions.map((ses) => ses.id) } }, select: { sessionId: true, studentId: true, present: true },
+    where: { sessionId: { in: stats.sessions.map((ses) => ses.id) } },
+    select: { sessionId: true, studentId: true, present: true, note: true },
   });
-  const presence = new Map(records.map((r) => [`${r.sessionId}|${r.studentId}`, r.present]));
-  const mark = (present: boolean | undefined) => (present === undefined ? '-' : present ? '✓' : '✗');
+  const byLesson = new Map(records.map((r) => [`${r.sessionId}|${r.studentId}`, r]));
+  const sign = (r: Mark | undefined) => (!r ? '-' : r.note ? NOTE_SIGNS[r.note] : r.present ? '✓' : '✗');
   for (const s of stats.students) {
-    const marks = stats.sessions.map((ses) => mark(presence.get(`${ses.id}|${s.id}`)));
+    const marks = stats.sessions.map((ses) => sign(byLesson.get(`${ses.id}|${s.id}`)));
     const row = att.addRow([s.name, ...marks, s.sessions ? `${s.attended}/${s.sessions}` : '-']);
     row.eachCell((cell, col) => {
       if (col > 1) cell.alignment = { horizontal: 'center' };
@@ -169,6 +183,8 @@ export async function statsWorkbook(groupId: string, groupName: string, from: st
     att.addRow([]);
     att.addRow(['Людей на фото', ...stats.sessions.map((s) => s.peopleOnPhoto ?? 'без фото')]);
     att.addRow(['Отмечено присутствующих', ...stats.sessions.map((s) => s.presentCount)]);
+    att.addRow([]);
+    att.addRow(['✓ был вовремя, О опоздал, ✗ пропустил без причины, Б болел, У уважительная причина']);
   }
 
   // Лист 3 — история начислений

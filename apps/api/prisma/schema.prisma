@@ -689,9 +689,18 @@ model Attendance {
   studentId String
   student   Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
   present   Boolean
+  /// Уточнение: LATE только у присутствия, SICK и EXCUSED только у пропуска (следит CHECK в базе).
+  /// null — был вовремя или пропустил без причины
+  note      AttendanceNote?
 
   @@unique([sessionId, studentId])
   @@index([studentId])
+}
+
+enum AttendanceNote {
+  LATE
+  SICK
+  EXCUSED
 }
 
 /// Счётчик неудачных попыток входа (защита от перебора паролей). Общий для всех копий API.

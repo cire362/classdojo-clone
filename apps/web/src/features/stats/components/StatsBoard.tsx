@@ -26,7 +26,7 @@ function presets() {
   ];
 }
 
-type SortKey = 'name' | 'earned' | 'net' | 'attendance';
+type SortKey = 'name' | 'earned' | 'net' | 'attendance' | 'unexcused';
 
 export function StatsBoard() {
   const t = useTerms();
@@ -46,6 +46,7 @@ export function StatsBoard() {
       earned: (a, b) => b.earned - a.earned,
       net: (a, b) => b.net - a.net,
       attendance: (a, b) => (b.attendanceRate ?? -1) - (a.attendanceRate ?? -1),
+      unexcused: (a, b) => b.unexcused - a.unexcused,
     };
     return list.sort(by[sort]);
   }, [data, sort]);
@@ -110,7 +111,7 @@ export function StatsBoard() {
             </EmptyState>
           ) : (
             <div className={`card overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
-              <table className="w-full min-w-[640px] text-left text-[15px]">
+              <table className="w-full min-w-[820px] text-left text-[15px]">
                 <thead className="border-b border-line text-sm text-ink-soft">
                   <tr>
                     {th('name', cap(t.student.one.nom), 'sticky left-0 bg-surface')}
@@ -119,6 +120,8 @@ export function StatsBoard() {
                     {th('net', 'Итого', 'text-right')}
                     <th className="px-3 py-3 text-right font-semibold">Уровень</th>
                     {th('attendance', 'Посещаемость')}
+                    {th('unexcused', 'Пропуски без причины', 'text-right')}
+                    <th className="px-3 py-3 text-right font-semibold">Опоздания</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -147,6 +150,10 @@ export function StatsBoard() {
                           <span className="text-ink-soft">нет отметок</span>
                         )}
                       </td>
+                      <td className={`px-3 py-2.5 text-right tabular-nums ${s.unexcused ? 'font-semibold text-minus' : 'text-ink-soft'}`}>
+                        {s.unexcused}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-ink-soft">{s.late}</td>
                     </tr>
                   ))}
                 </tbody>

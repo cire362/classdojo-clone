@@ -1,18 +1,22 @@
 import { CalendarBlankIcon, WarningIcon } from '@phosphor-icons/react';
+import { isPresent } from '@heroes/shared/attendance';
 import { HeroHead } from '../../hero';
 import { pluralize } from '../../../lib/hooks';
 import { Switch, Toggle } from '../../../ui';
 import type { AttendanceFlow } from '../hooks/useAttendance';
 import { dayLabel } from '../labels';
 import { useTerms } from '../../auth';
+import { MarkSelect } from './MarkSelect';
 
 /** Сверка списка с числом людей на фото */
 export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
   const t = useTerms();
-  const { data, preview, detection, present, setPresent, subtract, saving, saveStatus, date, isToday, multi, lessonLabel, changeSubtract, save, cancelReview } = flow;
+  const { data, preview, detection, marks, subtract, saving, saveStatus, date, isToday, multi, lessonLabel, changeSubtract, save } = flow;
   const total = data.students.length;
+  const here = marks.present.length;
+  const everyone = data.students.map((s) => s.id);
   const expected = detection ? Math.max(0, detection.count - (subtract ? 1 : 0)) : null;
-  const mismatch = expected !== null && expected !== present.size;
+  const mismatch = expected !== null && expected !== here;
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -69,20 +73,22 @@ export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
       ) : (
         <section className="space-y-2">
           <h2 className="text-2xl">Отметка без фото</h2>
-          <p className="text-ink-soft">Снимите отметку с тех, кого нет на {t.lesson.one.prep}.</p>
+          <p className="text-ink-soft">
+            Снимите отметку с тех, кого нет на {t.lesson.one.prep}. Опоздание и причину пропуска выберите под именем.
+          </p>
         </section>
       )}
 
       <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-lg">
-            Отмечено {present.size} из {total}
+            Отмечено {here} из {total}
           </h3>
           <div className="flex gap-1">
-            <button className="btn btn-ghost btn-sm" onClick={() => setPresent(new Set(data.students.map((s) => s.id)))}>
+            <button className="btn btn-ghost btn-sm" onClick={() => marks.setAll(everyone, true)}>
               Все
             </button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setPresent(new Set())}>
+            <button className="btn btn-ghost btn-sm" onClick={() => marks.setAll(everyone, false)}>
               Никого
             </button>
           </div>
@@ -91,30 +97,31 @@ export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
           <p role="status" className="flex items-start gap-2 rounded-xl bg-accent/25 px-4 py-3 text-sm font-medium">
             <WarningIcon size={20} className="mt-px shrink-0" />
             На фото {expected} {pluralize(expected!, t.student.one.nom, t.student.one.gen, t.student.many.gen)},
-            а отмечено {present.size}. Проверьте
-            список, сохранить можно и так.
+            а отмечено {here}. Проверьте список, сохранить можно и так.
           </p>
         )}
         <ul className="card divide-y divide-line overflow-hidden">
           {data.students.map((s) => {
-            const on = present.has(s.id);
+            const status = marks.statusFor(s.id);
+            const on = isPresent(status);
             return (
-              <li key={s.id}>
-                <label className="relative flex cursor-pointer items-center gap-3 px-3 py-2 transition hover:bg-surface-2">
-                  <HeroHead parts={s.hero.parts} className={`size-11 transition ${on ? '' : 'opacity-40 grayscale'}`} />
-                  <span className={`min-w-0 flex-1 font-medium ${on ? '' : 'text-ink-soft line-through decoration-1'}`}>{s.name}</span>
-                  <span className={`text-sm font-semibold ${on ? 'text-plus' : 'text-ink-soft'}`}>{on ? 'был' : 'не был'}</span>
+              <li key={s.id} className="flex items-center gap-3 px-3 py-2 transition hover:bg-surface-2">
+                <HeroHead parts={s.hero.parts} className={`size-11 transition ${on ? '' : 'opacity-40 grayscale'}`} />
+                <span className="min-w-0 flex-1">
+                  <label
+                    htmlFor={`mark-${s.id}`}
+                    className={`block cursor-pointer break-words font-medium ${on ? '' : 'text-ink-soft line-through decoration-1'}`}
+                  >
+                    {s.name}
+                  </label>
+                  <MarkSelect name={s.name} status={status} onChange={(next) => marks.set(s.id, next)} />
+                </span>
+                <label className="relative flex min-h-11 cursor-pointer items-center">
                   <Switch
+                    id={`mark-${s.id}`}
                     checked={on}
                     label={`${s.name} присутствует`}
-                    onChange={(v) =>
-                      setPresent((prev) => {
-                        const next = new Set(prev);
-                        if (v) next.add(s.id);
-                        else next.delete(s.id);
-                        return next;
-                      })
-                    }
+                    onChange={(v) => marks.set(s.id, v ? 'PRESENT' : 'ABSENT')}
                   />
                 </label>
               </li>
@@ -128,7 +135,7 @@ export function AttendanceReview({ flow }: { flow: AttendanceFlow }) {
             <button className="btn btn-primary btn-lg flex-1 lg:flex-none" onClick={save} disabled={saving}>
               {saving ? (saveStatus?.state === 'offline' ? 'Ждём интернет…' : saveStatus?.state === 'retrying' ? 'Повторяем…' : 'Сохраняем…') : 'Сохранить'}
             </button>
-            <button className="btn btn-secondary btn-lg" onClick={cancelReview}>
+            <button className="btn btn-secondary btn-lg" onClick={flow.cancelReview}>
               Отмена
             </button>
           </div>

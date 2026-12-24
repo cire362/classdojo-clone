@@ -5,13 +5,13 @@ import type { HistoryEvent, PointsSum, Profile } from '../../../lib/api';
 import { formatDate, pluralize } from '../../../lib/hooks';
 import { HeroAvatar } from '../../hero';
 import { Portfolio, type PortfolioEdit } from './Portfolio';
+import { AttendanceHistory } from './AttendanceHistory';
 import { Badges, BadgeSummary } from './Badges';
 import { PetCompanion } from '../../hero';
 import { EmptyState, ProgressBar } from '../../../ui';
 import { WorkCard } from '../../works';
 import { useHeroes, useTerms } from '../../auth';
 import { Glyph } from '../../../ui/Glyph';
-import { nthLesson } from '@heroes/shared/terms';
 
 function PointsTile({ label, sum }: { label: string; sum: PointsSum }) {
   return (
@@ -29,6 +29,7 @@ export function ProfileView({
   isOwn,
   onDeleteEvent,
   portfolioEdit,
+  attendanceActions,
 }: {
   profile: Profile;
   actions?: ReactNode;
@@ -37,6 +38,8 @@ export function ProfileView({
   onDeleteEvent?: (e: HistoryEvent) => void;
   /** Только для преподавателя: добавление и удаление записей портфолио */
   portfolioEdit?: PortfolioEdit;
+  /** Только для преподавателя: причина пропусков */
+  attendanceActions?: ReactNode;
 }) {
   const t = useTerms();
   const heroes = useHeroes();
@@ -201,32 +204,7 @@ export function ProfileView({
             </div>
           ))}
 
-        {tab === 'attendance' &&
-          (profile.attendance.total === 0 ? (
-            <EmptyState icon={<CalendarCheckIcon size={28} />} title="Отметок пока нет" />
-          ) : (
-            <div className="space-y-4">
-              <p className="text-lg">
-                Был на <b className="tabular-nums">{profile.attendance.attended}</b> из{' '}
-                <b className="tabular-nums">{profile.attendance.total}</b>{' '}
-                {pluralize(profile.attendance.total, t.lesson.one.gen, t.lesson.many.gen, t.lesson.many.gen)}
-              </p>
-              <ul className="flex flex-wrap gap-2">
-                {profile.attendance.records.map((r) => (
-                  <li
-                    key={`${r.date}-${r.lesson}`}
-                    className={`rounded-full px-3 py-1.5 text-sm font-medium ${r.present ? 'bg-plus-bg text-plus' : 'bg-surface-2 text-ink-soft line-through'}`}
-                    title={r.present ? 'Был' : 'Не был'}
-                  >
-                    {formatDate(r.date)}
-                    {r.lesson > 1 || profile.attendance.records.some((o) => o.date === r.date && o.lesson !== r.lesson)
-                      ? `, ${nthLesson(t, r.lesson)}`
-                      : ''}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        {tab === 'attendance' && <AttendanceHistory attendance={profile.attendance} actions={attendanceActions} />}
       </section>
     </div>
   );

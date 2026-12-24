@@ -1,3 +1,4 @@
+import type { AttendanceNote } from '@heroes/shared/attendance';
 import { normalizeHero } from '@heroes/shared';
 import type { CardSummary, StreamAttendance, StreamBoard, StreamItem } from '@heroes/shared/api';
 import { cap } from '@heroes/shared/terms';
@@ -159,6 +160,7 @@ export async function streamAttendance(teacherId: string, id: string, date: stri
     lesson,
     marked: days.filter((d) => d.session).length,
     presentStudentIds: days.flatMap((d) => d.session?.presentStudentIds ?? []),
+    notes: Object.assign({}, ...days.map((d) => d.session?.notes)),
   };
 }
 
@@ -167,19 +169,22 @@ export async function saveStreamAttendance(
   teacherId: string,
   accountId: string,
   id: string,
-  params: { date: string; lesson: number; presentStudentIds: string[] },
+  params: { date: string; lesson: number; presentStudentIds: string[]; notes?: Record<string, AttendanceNote> },
 ) {
   const stream = await activeStream(teacherId, id);
   const present = [...new Set(params.presentStudentIds)];
-  const marked = await streamStudents(stream.groupIds, present);
+  const noted = Object.entries(params.notes ?? {});
+  const marked = await streamStudents(stream.groupIds, [...new Set([...present, ...noted.map(([id]) => id)])]);
   const withSubject = await groupsWithSubject(stream.subjectId, stream.groupIds);
   let studentsTotal = 0;
   for (const groupId of stream.groupIds) {
+    const own = new Set(marked.filter((s) => s.groupId === groupId).map((s) => s.id));
     const result = await saveAttendance({
       groupId,
       date: params.date,
       lesson: params.lesson,
-      presentStudentIds: marked.filter((s) => s.groupId === groupId).map((s) => s.id),
+      presentStudentIds: present.filter((id) => own.has(id)),
+      notes: params.notes && Object.fromEntries(noted.filter(([id]) => own.has(id))),
       peopleOnPhoto: null,
       subtractedTeacher: false,
       subjectId: withSubject.has(groupId) ? stream.subjectId : null,

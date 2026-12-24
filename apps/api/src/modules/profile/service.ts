@@ -1,3 +1,4 @@
+import { attendanceTotals } from '@heroes/shared/attendance';
 import { levelForPoints, normalizeHero } from '@heroes/shared';
 import type { Profile } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
@@ -50,7 +51,6 @@ export async function studentProfile(studentId: string): Promise<Profile> {
     portfolioItems(studentId),
     approvedWorks(studentId),
   ]);
-  const attended = attendance.filter((a) => a.present).length;
   return {
     student: {
       id: student.id,
@@ -79,9 +79,10 @@ export async function studentProfile(studentId: string): Promise<Profile> {
     portfolio,
     works,
     attendance: {
-      attended,
-      total: attendance.length,
-      records: attendance.map((a) => ({ date: dbDateKey(a.session.date), lesson: a.session.lessonNumber, present: a.present })),
+      ...attendanceTotals(attendance),
+      records: attendance.map(({ session, present, note }) => ({
+        date: dbDateKey(session.date), lesson: session.lessonNumber, present, note,
+      })),
     },
   };
 }

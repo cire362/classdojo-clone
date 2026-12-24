@@ -1,4 +1,5 @@
 import type { AttendanceDay, GroupDetails } from '@heroes/shared/api';
+import { noteFits, type AttendanceNote } from '@heroes/shared/attendance';
 import { prisma } from '../../platform/db.js';
 import { addDays, dateKey, dbDate, dbDateKey, localDayStart, startOfDay } from '../../platform/dates.js';
 import { HttpError } from '../../platform/errors.js';
@@ -37,7 +38,7 @@ export async function attendanceForDate(groupId: string, date: string, lesson?: 
   const sessions = await prisma.attendanceSession.findMany({
     where: { groupId, date: dbDate(date) },
     orderBy: { lessonNumber: 'asc' },
-    include: { records: { select: { studentId: true, present: true } } },
+    include: { records: { select: { studentId: true, present: true, note: true } } },
   });
   const chosen = lesson ?? sessions.at(-1)?.lessonNumber ?? 1;
   const session = sessions.find((s) => s.lessonNumber === chosen) ?? null;
@@ -55,6 +56,7 @@ export async function attendanceForDate(groupId: string, date: string, lesson?: 
       subtractedTeacher: session.subtractedTeacher,
       presentStudentIds: session.records.filter((r) => r.present).map((r) => r.studentId),
       markedStudentIds: session.records.map((r) => r.studentId),
+      notes: Object.fromEntries(session.records.flatMap((r) => (r.note ? [[r.studentId, r.note]] : []))),
     },
   };
 }
@@ -72,12 +74,14 @@ export async function deleteAttendance(groupId: string, date: string, lesson: nu
 /**
  * Сохраняет посещаемость группы за день. Повторное сохранение за тот же день
  * перезаписывает отметку, а баллы «Посещение» пересоздаются — двойного начисления нет.
+ * Без notes (старая открытая вкладка) прежние опоздания и причины остаются, если подходят к новой отметке.
  */
 export async function saveAttendance(params: {
   groupId: string;
   date: string;
   lesson: number;
   presentStudentIds: string[];
+  notes?: Record<string, AttendanceNote>;
   peopleOnPhoto: number | null;
   subtractedTeacher: boolean;
   subjectId?: string | null;
@@ -97,7 +101,8 @@ export async function saveAttendance(params: {
     const students = await tx.student.findMany({ where: { groupId: params.groupId }, select: { id: true } });
     const current = students.map((s) => s.id);
     const known = new Set(current);
-    if ([...present].some((id) => !known.has(id))) throw new HttpError(404, `${cap(terms().student.one.nom)} не найден в группе`);
+    const mentioned = [...present, ...Object.keys(params.notes ?? {})];
+    if (mentioned.some((id) => !known.has(id))) throw new HttpError(404, `${cap(terms().student.one.nom)} не найден в группе`);
     const goal = await tx.classGoal.findUnique({ where: { groupId: params.groupId }, select: { id: true } });
     const reason = await attendanceReason(tx, params.groupId);
     const date = dbDate(params.date);
@@ -124,12 +129,21 @@ export async function saveAttendance(params: {
     });
     // Переотмечается нынешний состав. Отметки и баллы тех, кто уже перешёл в другую группу, остаются за ними
     const own = { studentId: { in: current } };
+    const before = await tx.attendance.findMany({
+      where: { sessionId: session.id, ...own, note: { not: null } },
+      select: { studentId: true, note: true },
+    });
+    const notes = new Map(params.notes ? Object.entries(params.notes) : before.map((r) => [r.studentId, r.note!]));
+    const noteOf = (id: string) => {
+      const note = notes.get(id);
+      return note && noteFits(present.has(id), note) ? note : null;
+    };
     await tx.attendance.deleteMany({ where: { sessionId: session.id, ...own } });
     await tx.pointEvent.deleteMany({ where: { attendanceSessionId: session.id, ...own } });
     const moved = await tx.attendance.count({ where: { sessionId: session.id } });
     if (moved) await tx.attendanceSession.update({ where: { id: session.id }, data: { studentsTotal: students.length + moved } });
     await tx.attendance.createMany({
-      data: students.map((s) => ({ sessionId: session.id, studentId: s.id, present: present.has(s.id) })),
+      data: current.map((id) => ({ sessionId: session.id, studentId: id, present: present.has(id), note: noteOf(id) })),
     });
     await tx.pointEvent.createMany({
       data: [...present].map((studentId) => ({

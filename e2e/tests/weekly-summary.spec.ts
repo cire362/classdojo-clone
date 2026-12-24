@@ -30,7 +30,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(summary.getByText(plus.name, { exact: true })).toBeVisible();
       await expect(summary.getByText('+3', { exact: true })).toBeVisible();
       await expect(summary.getByText('1 из 2', { exact: true })).toBeVisible();
-      await expect(summary.getByText('Пропуск', { exact: true })).toBeVisible();
+      await expect(summary.getByText('Пропуск без причины', { exact: true })).toBeVisible();
       await expect(summary.getByRole('button', { name: 'Следующая неделя' })).toBeDisabled();
       expect((await page.request.get(`/api/parent/children/${foreign.id}/weekly-summary`)).status()).toBe(404);
       await animationsDone(page);
