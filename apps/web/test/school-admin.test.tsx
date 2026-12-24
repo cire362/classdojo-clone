@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { pagesFor } from '../src/app/routes';
 import { AdminPanel } from '../src/features/accounts/components/AdminPanel';
 import { TeacherJoin } from '../src/features/accounts/components/TeacherJoin';
-import type { SchoolInfo, StaffMember, TeacherRequest } from '../src/lib/api';
+import type { Dashboard, DashboardRow, SchoolInfo, StaffMember, TeacherRequest } from '../src/lib/api';
 import { renderApp } from './render';
 
 vi.mock('../src/lib/api', async (orig) => ({ ...(await orig<typeof import('../src/lib/api')>()), api: vi.fn() }));
@@ -23,6 +24,11 @@ const GROUP = {
   owner: { id: 't1', name: 'Маша', login: 'masha' },
 };
 
+const NOTHING: DashboardRow = {
+  key: 'total', name: 'Всего', groups: 0, students: 0, engagement: null, lessons: 0, attendance: null, earned: 0, lost: 0,
+};
+const EMPTY: Dashboard = { from: '2026-12-01', to: '2026-12-24', by: 'group', rows: [], total: NOTHING };
+
 function backend(school: SchoolInfo, overrides: Record<string, unknown> = {}) {
   api.mockImplementation(async (method, path, body) => {
     const key = `${method} ${path}`;
@@ -34,6 +40,7 @@ function backend(school: SchoolInfo, overrides: Record<string, unknown> = {}) {
     if (key === 'GET /admin/groups') return [GROUP] as never;
     if (key === 'GET /admin/staff') return STAFF as never;
     if (key === 'GET /admin/departments') return [] as never;
+    if (key.startsWith('GET /admin/dashboard?')) return EMPTY as never;
     throw new Error(`unexpected ${key}`);
   });
 }
@@ -44,7 +51,7 @@ it('адрес подключения к школе', () => {
 
 it('директор: название меняется, код школы виден, заявка подтверждается и пропадает из счётчика', async () => {
   backend(SCHOOL, { 'POST /admin/teacher-requests/t9/approve': [] });
-  renderApp(<AdminPanel />);
+  renderApp(<AdminPanel />, { route: '/?tab=teachers' });
   expect(await screen.findByRole('heading', { level: 1, name: 'Моя школа' })).toBeVisible();
   expect(screen.getByText('Директор')).toBeVisible();
   expect(screen.getByRole('button', { name: /Преподаватели.*1 ждут проверки/ })).toBeVisible();
@@ -68,7 +75,7 @@ it('директор: название меняется, код школы ви�
 
 it('сотрудник только смотрит: ни кнопок изменений, ни кода школы, ни выгрузки файлов', async () => {
   backend({ ...SCHOOL, role: 'STAFF', joinCode: null, pendingTeachers: 0 });
-  renderApp(<AdminPanel />);
+  renderApp(<AdminPanel />, { route: '/?tab=teachers' });
   expect(await screen.findByText('Сотрудник')).toBeVisible();
   expect(await screen.findByText('Преподавателей пока нет.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Изменить название и тип' })).not.toBeInTheDocument();
@@ -153,4 +160,28 @@ it('вуз: слова панели и должности по типу; рук�
   expect(screen.getByText('Колледж или техникум')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Группы колледжа' })).toBeVisible();
   expect(screen.getByLabelText('Должность: Олег Ильич')).toHaveDisplayValue('Заместитель директора');
+});
+
+it('панель открывается на обзоре, а раздел хранится в адресе и переживает обновление страницы', async () => {
+  backend({ ...SCHOOL, pendingTeachers: 0 });
+  const Address = () => <output>{useLocation().search}</output>;
+  const first = renderApp(<><AdminPanel /><Address /></>);
+  expect(await screen.findByRole('heading', { name: 'Обзор школы' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Обзор' })).toHaveAttribute('aria-current', 'page');
+  expect(await screen.findByText(/Действующих классов пока нет/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Классы школы' }));
+  expect(await screen.findByText('3 «А»')).toBeVisible();
+  const search = screen.getByRole('status', { name: '' }).textContent!;
+  expect(search).toBe('?tab=groups');
+  first.unmount();
+  renderApp(<AdminPanel />, { route: `/${search}` });
+  expect(await screen.findByText('3 «А»')).toBeVisible();
+});
+
+it('неизвестный раздел в адресе открывает обзор', async () => {
+  // Подразделений в школе нет: ссылка могла остаться с тех пор, как учреждение было колледжем
+  backend(SCHOOL);
+  renderApp(<AdminPanel />, { route: '/?tab=departments' });
+  expect(await screen.findByRole('heading', { name: 'Обзор школы' })).toBeVisible();
 });

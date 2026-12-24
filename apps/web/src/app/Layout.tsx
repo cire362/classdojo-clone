@@ -7,6 +7,7 @@ import { useNews } from '../features/news';
 import { CountBadge, useNotifications } from '../features/notifications';
 import { pluralize } from '../lib/hooks';
 import { Skeleton } from '../ui';
+import { TabNav } from '../ui/TabNav';
 import { useToast } from '../ui/Toast';
 
 export function Logo({ compact = false, hideNameOnMobile = false }: { compact?: boolean; hideNameOnMobile?: boolean }) {
@@ -176,7 +177,7 @@ export function AppLayout() {
           </div>
         </div>
         {user?.role === 'STUDENT' && (
-          <nav className="relative mx-auto flex w-full min-w-0 max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6" aria-label="Разделы">
+          <TabNav label="Разделы" active={location.pathname} className="relative mx-auto w-full min-w-0 max-w-7xl px-4 pb-2 sm:px-6">
             <NavLink to="/" end className={navClass}>
               {heroes ? 'Мой герой' : 'Профиль'}
             </NavLink>
@@ -186,7 +187,7 @@ export function AppLayout() {
             {worksLink}
             {assignmentsLink}
             {calendarLink}
-          </nav>
+          </TabNav>
         )}
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">

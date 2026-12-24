@@ -23,6 +23,7 @@ test('администратор создаёт преподавателя и в
   const login = `e2e.${Date.now().toString(36)}`;
   // Имя уникально, а в конце вход удаляется: тест повторяем и на стенде, где уже были прогоны
   const name = `E2E Преподаватель ${login}`;
+  await page.getByRole('button', { name: /^Преподаватели/ }).click();
   await page.getByRole('button', { name: 'Добавить преподавателя' }).click();
   await page.fill('#teacher-name', name);
   await page.fill('#teacher-login', login);

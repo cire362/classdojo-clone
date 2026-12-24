@@ -72,7 +72,7 @@ it('отметка в колледже идёт по занятиям', async ()
   expect(document.body).not.toHaveTextContent(/урок/i);
 });
 
-it('в шапке группы колледжа «Занятие»', async () => {
+it('в шапке группы колледжа «Занятие», а удаления рядом с вкладками нет', async () => {
   api.mockResolvedValue(groupData() as never);
   renderApp(
     <TermsProvider kind="COLLEGE">
@@ -82,4 +82,5 @@ it('в шапке группы колледжа «Занятие»', async () =>
   );
   expect(await screen.findByRole('link', { name: 'Занятие' })).toHaveAttribute('aria-current', 'page');
   expect(await screen.findByRole('heading', { level: 1, name: '5 «А»' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
 });

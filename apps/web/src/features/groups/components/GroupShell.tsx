@@ -1,16 +1,16 @@
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import { ChunkErrorBoundary } from '../../../ui/ChunkErrorBoundary';
 import {
   ArchiveIcon, ArrowLeftIcon, CalendarBlankIcon, CameraIcon, ChartBarIcon, ClipboardTextIcon, GiftIcon, ListChecksIcon,
   MegaphoneIcon, NotebookIcon, SparkleIcon, UsersThreeIcon,
 } from '@phosphor-icons/react';
-import { CardGridSkeleton, ErrorBox, Modal, Skeleton } from '../../../ui';
+import { CardGridSkeleton, ErrorBox, Skeleton } from '../../../ui';
+import { TabNav } from '../../../ui/TabNav';
 import { useToast } from '../../../ui/Toast';
 import { exportUrl, longDate } from '../../../lib/files';
 import { pluralize, useLoad } from '../../../lib/hooks';
 import type { GroupCtx } from '../hooks/useGroup';
-import { DeleteGroupForm } from './DeleteGroupForm';
 import { fetchGroup, restoreGroup } from '../api';
 import { HeroesProvider, useTerms } from '../../auth';
 import { cap } from '@heroes/shared/terms';
@@ -35,7 +35,6 @@ export function GroupShell() {
   const t = useTerms();
   const toast = useToast();
   const { groupId } = useParams();
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const location = useLocation();
   const { data, setData, error, loading, reload } = useLoad(() => fetchGroup(groupId!), [groupId]);
 
@@ -50,18 +49,6 @@ export function GroupShell() {
           </Link>
           {data ? <h1 className="min-w-0 flex-1 text-2xl sm:text-3xl">{data.group.name}</h1> : <Skeleton className="h-9 w-48" />}
         </div>
-        {data?.group.isOwner && (
-          <>
-            <button className="btn btn-danger btn-sm" onClick={() => setDeleteId(data.group.id)}>
-              Удалить {t.group.one.acc}
-            </button>
-            {deleteId === data.group.id && (
-              <Modal open title={`Удаление ${t.group.one.gen}`} onClose={() => setDeleteId(null)}>
-                <DeleteGroupForm group={data.group} />
-              </Modal>
-            )}
-          </>
-        )}
         {data?.group.archivedAt && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3">
             <ArchiveIcon size={22} className="shrink-0" />
@@ -96,10 +83,7 @@ export function GroupShell() {
             )}
           </div>
         )}
-        <nav
-          aria-label="Разделы группы"
-          className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
-        >
+        <TabNav label="Разделы группы" active={`${location.pathname} ${!!data}`}>
           {TABS.filter(({ to }) => !HERO_TABS.includes(to) || !data || data.group.heroes).map(({ to, end, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
               <Icon size={18} weight="bold" />
@@ -124,7 +108,7 @@ export function GroupShell() {
               )}
             </NavLink>
           ))}
-        </nav>
+        </TabNav>
       </div>
       {loading && !data ? (
         <CardGridSkeleton />

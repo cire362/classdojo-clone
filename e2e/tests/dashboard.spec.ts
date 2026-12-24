@@ -9,7 +9,8 @@ test('панель руководителя: обзор по классам и �
   try {
     await page.setViewportSize({ width: 375, height: 812 });
     await loginUi(page, ADMIN.login, ADMIN.password);
-    await page.getByRole('button', { name: 'Обзор', exact: true }).click();
+    // Обзор открывается первым
+    await expect(page.getByRole('button', { name: 'Обзор', exact: true })).toHaveAttribute('aria-current', 'page');
     const table = page.getByRole('region', { name: 'Таблица обзора' });
     await expect(table.getByRole('row', { name: /E2E обзор/ })).toBeVisible();
     await expect(table.getByRole('row', { name: /^Всего/ })).toBeVisible();
@@ -26,6 +27,16 @@ test('панель руководителя: обзор по классам и �
       await page.getByRole('link', { name }).click();
       expect((await download).suggestedFilename()).toMatch(new RegExp(`^Обзор по параллелям .+\\.${ext}$`));
     }
+
+    // Раздел хранится в адресе: обновление страницы его не сбрасывает, а вкладка остаётся на виду
+    await page.getByRole('button', { name: 'Администрация', exact: true }).click();
+    await expect(page).toHaveURL(/\?tab=staff$/);
+    await page.reload();
+    const staff = page.getByRole('button', { name: 'Администрация', exact: true });
+    await expect(staff).toHaveAttribute('aria-current', 'page');
+    await expect(staff).toBeInViewport({ ratio: 1 });
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Обзор школы' })).toBeVisible();
   } finally {
     await group.remove();
   }

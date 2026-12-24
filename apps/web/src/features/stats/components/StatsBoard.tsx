@@ -52,8 +52,12 @@ export function StatsBoard() {
 
   const xlsxUrl = `/api/teacher/groups/${group.group.id}/stats.xlsx?from=${range.from}&to=${range.to}`;
   const th = (key: SortKey, label: string, cls = '') => (
-    <th className={`px-3 py-3 font-semibold ${cls}`}>
-      <button className={`inline-flex items-center gap-1 ${sort === key ? 'text-ink' : ''}`} onClick={() => setSort(key)} aria-pressed={sort === key}>
+    <th className={`px-3 font-semibold ${cls}`}>
+      <button
+        className={`inline-flex min-h-11 items-center gap-1 ${sort === key ? 'text-ink' : ''}`}
+        aria-pressed={sort === key}
+        onClick={() => setSort(key)}
+      >
         {label}
         {sort === key && <span aria-hidden>↓</span>}
       </button>

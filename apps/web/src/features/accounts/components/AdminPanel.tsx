@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLoad } from '../../../lib/hooks';
 import { useNotifications } from '../../notifications';
 import { AdminSchoolFeed } from '../../schoolfeed';
@@ -6,6 +6,7 @@ import { SchoolInbox } from '../../schoolinbox';
 import { SchoolPointsPanel } from '../../schoolpoints';
 import { Departments } from '../../departments';
 import { ErrorBox, Skeleton } from '../../../ui';
+import { TabNav } from '../../../ui/TabNav';
 import { fetchSchool } from '../api';
 import { cap, termsFor, type Terms } from '@heroes/shared/terms';
 import { TermsProvider, useOptionalAuth } from '../../auth';
@@ -19,10 +20,10 @@ import { TeacherRequests } from './TeacherRequests';
 import { AdminSubjects } from '../../subjects';
 import { LeaderDashboard } from '../../dashboard';
 
-type Tab = 'teachers' | 'overview' | 'inbox' | 'groups' | 'departments' | 'subjects' | 'points' | 'feed' | 'staff' | 'password';
+type Tab = 'overview' | 'teachers' | 'inbox' | 'groups' | 'departments' | 'subjects' | 'points' | 'feed' | 'staff' | 'password';
 const tabs = (t: Terms): [Tab, string][] => [
-  ['teachers', 'Преподаватели'],
   ['overview', 'Обзор'],
+  ['teachers', 'Преподаватели'],
   ['inbox', `Ящик ${t.org.one.gen}`],
   ['groups', `${cap(t.group.many.nom)} ${t.org.one.gen}`],
   ...(t.kind === 'SCHOOL' ? [] : [['departments', cap(t.department.many.nom)] as [Tab, string]]),
@@ -46,10 +47,11 @@ function TabBadge({ count, label }: { count: number; label: string }) {
 /**
  * Администрация учреждения: преподаватели, группы и состав администрации своего учреждения. Других она не видит.
  * Что можно менять, зависит от должности: руководитель — всё, заместитель — преподавателей, сотрудник только смотрит.
- * Слова раздела берутся из словаря типа учреждения и меняются сразу после смены типа
+ * Слова раздела берутся из словаря типа учреждения и меняются сразу после смены типа.
+ * Открытый раздел хранится в адресе: он переживает обновление страницы, и к нему возвращает кнопка «Назад»
  */
 export function AdminPanel() {
-  const [tab, setTab] = useState<Tab>('teachers');
+  const [params, setParams] = useSearchParams();
   const { data: school, setData, error, reload } = useLoad(() => fetchSchool(), []);
   const { counts } = useNotifications();
   const auth = useOptionalAuth();
@@ -59,6 +61,8 @@ export function AdminPanel() {
   const manager = canManageTeachers(school.role) && !school.department;
   const groupEditor = school.role !== 'STAFF';
   const terms = termsFor(school.kind);
+  const sections = tabs(terms);
+  const tab = sections.find(([key]) => key === params.get('tab'))?.[0] ?? 'overview';
   return (
     <TermsProvider kind={school.kind}>
     <div className="space-y-6">
@@ -74,20 +78,21 @@ export function AdminPanel() {
           }}
         />
       </div>
-      <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Разделы">
-        {tabs(terms).map(([key, label]) => (
+      <TabNav label="Разделы" active={tab}>
+        {sections.map(([key, label]) => (
           <button
             key={key}
             className={`tab ${tab === key ? 'active' : ''}`}
             aria-current={tab === key ? 'page' : undefined}
-            onClick={() => setTab(key)}
+            onClick={() => setParams(key === 'overview' ? {} : { tab: key })}
           >
             {label}
             {key === 'teachers' && <TabBadge count={school.pendingTeachers} label="ждут проверки" />}
             {key === 'inbox' && <TabBadge count={counts.schoolInbox} label="ждут ответа" />}
           </button>
         ))}
-      </nav>
+      </TabNav>
+      {tab === 'overview' && <LeaderDashboard />}
       {tab === 'teachers' && (
         <div className="space-y-6">
           {manager && (
@@ -105,7 +110,6 @@ export function AdminPanel() {
       )}
       {tab === 'departments' && <Departments canEdit={manager} />}
       {tab === 'subjects' && <AdminSubjects canEdit={manager} />}
-      {tab === 'overview' && <LeaderDashboard />}
       {tab === 'points' && <SchoolPointsPanel canEdit={manager} />}
       {tab === 'feed' && <AdminSchoolFeed canWrite={manager} />}
       {tab === 'staff' && <SchoolStaff isDirector={school.role === 'DIRECTOR'} />}

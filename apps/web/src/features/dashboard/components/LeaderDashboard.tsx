@@ -110,7 +110,7 @@ export function LeaderDashboard() {
                 <tbody className="divide-y divide-line">
                   {[...data.rows, data.total].map((r) => (
                     <tr key={r.key} className={r === data.total ? 'font-semibold' : ''}>
-                      <td className="px-4 py-3">{r.name}</td>
+                      <td className="break-words px-4 py-3">{r.name}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{r.groups}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{r.students}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{percent(r.engagement)}</td>

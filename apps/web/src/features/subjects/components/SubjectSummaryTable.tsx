@@ -32,7 +32,9 @@ export function SubjectSummaryTable({ groupId, from, to }: { groupId: string; fr
             <tbody className="divide-y divide-line">
               {data.map((r) => (
                 <tr key={r.subject?.id ?? 'none'}>
-                  <td className="px-4 py-3">{r.subject?.name ?? <span className="text-ink-soft">Без {t.subject.one.gen}</span>}</td>
+                  <td className="break-words px-4 py-3">
+                    {r.subject?.name ?? <span className="text-ink-soft">Без {t.subject.one.gen}</span>}
+                  </td>
                   <td className="px-4 py-3 text-right tabular-nums">{r.lessons}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{percent(r.attendance)}</td>
                   <td className="px-4 py-3 text-right tabular-nums text-plus">+{r.earned}</td>
