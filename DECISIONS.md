@@ -282,12 +282,29 @@
 
 Все зависимости допускают закрытое коммерческое использование: MIT (qrcode-generator без транзитивных зависимостей, React, Vite, Hono, Tailwind, Motion, Phosphor, exceljs, pdfkit, fontkit, zod, @node-rs/argon2, tsx, FastAPI, ONNX Runtime, Pillow), Apache-2.0 (Prisma, TypeScript, YOLOX), BSD (uvicorn, numpy, httpx), OFL-1.1 (шрифты интерфейса и Lato в PDF), PostgreSQL License, nginx (BSD-2). Только в тестах: axe-core (MPL-2.0, см. «Доступность и скорость»).
 
-Обработка фото (`@jimp/core`, `@jimp/js-jpeg`, `@jimp/js-png`, `@jimp/plugin-resize` 1.6.1) добавила 24 пакета: 22 под MIT, включая `pngjs`, `file-type` и `exif-parser` (в его package.json нет поля license, лицензия MIT указана в LICENSE.md), и 2 под BSD-3-Clause: `jpeg-js` и `ieee754`.
+Обработка фото (`@jimp/core`, `@jimp/js-jpeg`, `@jimp/js-png`, `@jimp/plugin-resize` 1.7.0) добавила 24 пакета: 22 под MIT, включая `pngjs`, `file-type` и `exif-parser` (в его package.json нет поля license, лицензия MIT указана в LICENSE.md), и 2 под BSD-3-Clause: `jpeg-js` и `ieee754`.
 
 Исключение со слабым копилефтом: начиная с Prisma 7 CLI тянет в себе Prisma Studio (`@prisma/studio-core`, Apache-2.0), а она — библиотеку раскладки графов `elkjs` (EPL-2.0). CLI нужен в образе API для `prisma migrate deploy`; Studio мы не запускаем, и в коде сервиса `elkjs` не используется. EPL-2.0, как и MPL-2.0, — копилефт на уровне файлов самой библиотеки: закрытое коммерческое использование разрешено, пока её файлы не меняются (мы их не меняем). Если понадобится полностью убрать её из рабочего образа, миграции можно накатывать отдельным одноразовым контейнером со CLI, а образ API собирать без него.
 
+### Обновление 24.12.2026
+
+`npm audit` показывал 25 записей, 4 критические. После обновления осталось 7, критических нет. Новые пакеты — MIT, ISC, BSD,
+MIT-0, CC0-1.0 и BlueOak-1.0.0 (`lru-cache`, только в тестах); в рабочем образе лицензии не изменились.
+
+- **Обновлены** Hono, `@hono/node-server` 2, Jimp 1.7, Vite, Vitest 4, jsdom 29 и вложенные `cross-spawn` и `semver`. Jimp 1.7
+  требует zod 4, поэтому и проверка запросов перешла на него: две версии zod рядом не нужны. Правила остались прежними.
+- **Берём версии не моложе недели** (`npm install --before=<дата>`): подменённый пакет обычно находят в первые дни.
+- **Остались `effect` и `mysql2` внутри Prisma, `unzipper` и `uuid` внутри ExcelJS.** До уязвимого кода проект не доходит:
+  `effect` разбирает только наш файл настроек Prisma, `mysql2` нужен для MySQL, а у нас PostgreSQL, `unzipper` работает
+  в потоковом чтении Excel, которым мы не пользуемся, из `uuid` вызывается только `v4`.
+- **Принудительные версии (`overrides`) для них не ставим**: npm применяет их, только если собрать lock-файл заново, то есть
+  сменить все вложенные пакеты, и помечает установку как `invalid`. Проверять `npm audit` снова — с выходом Prisma 7.11.
+- **`npm audit fix --force` не запускать**: он откатывает ExcelJS до 1.7.0 и ставит Prisma 8.
+
 ## Тесты
 
+- **Стили в тестах интерфейса**: Tailwind там не подключён, а браузер отделяет пробелом в имени кнопки только блоки. Правило
+  в `apps/web/test/setup.ts` делает блоками то же, что и браузер. Имена сверены с Chrome.
 - Тесты API работают с настоящим PostgreSQL. Каждый прогон создаёт свою временную схему, накатывает миграции через `prisma migrate deploy` и в конце удаляет только эту схему. `prisma migrate reset` сознательно не используется: он стирает всю базу.
 - Тестовые фото для сервиса подсчёта взяты из общественного достояния (Wikimedia Commons), источники в `services/detector/tests/images/SOURCES.md`.
 
