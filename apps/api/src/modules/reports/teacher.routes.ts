@@ -4,6 +4,7 @@ import type { AppEnv } from '../../platform/auth.js';
 import { dateKey, isDateKey } from '../../platform/dates.js';
 import { HttpError, parse } from '../../platform/errors.js';
 import { teacherGroup, teacherStudent } from '../access/index.js';
+import { attention } from './attention.service.js';
 import { reportPdf } from './report-pdf.js';
 import { groupStats, statsWorkbook } from './stats.service.js';
 import { studentReport } from './student-report.service.js';
@@ -23,6 +24,12 @@ function period(q: Record<string, string | undefined>) {
 
 /** Статистика и отчёты. Роль проверяет сборка routes/teacher.ts */
 export const teacherReportRoutes = new Hono<AppEnv>()
+  /** Только свои группы: за учеников чужой группы, где преподаватель ведёт дисциплину, отвечает её куратор */
+  .get('/attention', async (c) => c.json(await attention({ teacherId: c.get('user').teacherId!, archivedAt: null })))
+  .get('/groups/:id/attention', async (c) => {
+    const group = await teacherGroup(c.get('user'), c.req.param('id'));
+    return c.json(await attention({ id: group.id }));
+  })
   .get('/groups/:id/stats', async (c) => {
     const group = await teacherGroup(c.get('user'), c.req.param('id'));
     const { from, to } = period(c.req.query());

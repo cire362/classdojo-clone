@@ -4,6 +4,7 @@ import { CalendarCheckIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
 import type { Stats } from '../../../lib/api';
 import { EmptyState, ErrorBox, Skeleton } from '../../../ui';
 import { dateKey, formatDate, useLoad } from '../../../lib/hooks';
+import { AttentionList } from '../../attention';
 import { useGroup } from '../../groups';
 import { WeeklyPoints } from './WeeklyPoints';
 import { fetchStats } from '../api';
@@ -97,6 +98,7 @@ export function StatsBoard() {
         </a>
       </div>
 
+      {!group.group.archivedAt && group.students.length > 0 && <AttentionList groupId={group.group.id} />}
       <WeeklyPoints key={group.group.id} group={group} from={range.from} to={range.to} />
       {group.subjects.length > 0 && <SubjectSummaryTable groupId={group.group.id} from={range.from} to={range.to} />}
 

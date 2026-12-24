@@ -108,7 +108,7 @@ test('кабинеты родителя, администрации и сети 
 test('длинные названия дисциплин и дополнительные разделы колледжа помещаются на телефоне', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await loginUi(page, 'kurator', TEACHER.password);
-  await page.getByRole('link', { name: /ИС-21/ }).click();
+  await page.getByRole('link', { name: /^ИС-21/ }).click();
   await expect(page.getByRole('combobox', { name: 'Дисциплина' })).toBeVisible();
   await expectFits(page);
   await page.getByRole('button', { name: 'Выйти' }).click();

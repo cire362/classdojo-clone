@@ -42,3 +42,22 @@ export interface Stats {
     present: string[];
   }[];
 }
+
+/** Ученик, который часто пропускает без причины или не сдаёт задания: пороги в @heroes/shared/attention */
+export interface AttentionStudent {
+  id: string;
+  name: string;
+  group: { id: string; name: string };
+  /** Отмеченных занятий за период */
+  lessons: number;
+  missed: number;
+  unexcused: number;
+  /** Просроченные задания, старые сверху */
+  overdue: { id: string; title: string; dueOn: string }[];
+}
+
+export interface Attention {
+  from: string;
+  to: string;
+  students: AttentionStudent[];
+}
