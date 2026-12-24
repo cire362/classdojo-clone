@@ -10,6 +10,7 @@ import { ProfileView } from '../../profile';
 import { WeeklySummary } from '../../profile';
 import { ParentRewards } from '../../rewards';
 import { EmptyState, ErrorBox, Skeleton } from '../../../ui';
+import { TabNav } from '../../../ui/TabNav';
 import { useLoad } from '../../../lib/hooks';
 import { ProfileSkeleton } from '../../profile';
 import { Calendar } from '../../calendar';
@@ -99,14 +100,14 @@ export function ParentDashboard() {
         </div>
       )}
       {current && (
-        <nav className="flex gap-1 overflow-x-auto" aria-label="Разделы">
+        <TabNav label="Разделы" active={section}>
           {sections.map(([key, label, count]) => (
             <button key={key} className={`tab ${section === key ? 'active' : ''}`} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}>
               {label}
               <CountBadge count={count} label="новых" />
             </button>
           ))}
-        </nav>
+        </TabNav>
       )}
       {current && section === 'feed' && (
         <div className="max-w-2xl space-y-4">

@@ -47,7 +47,7 @@ export async function networkWorkbook(o: NetworkOverview): Promise<Buffer> {
   sheet.getCell('A1').font = { bold: true, size: 14 };
   sheet.columns = [34, 12, 9, 14, 15, 15, 10, 15, 10, 10].map((width) => ({ width }));
   sheet.getRow(3).values = [
-    'Учреждение', 'Тип', 'Групп', 'Обучающихся', 'Преподавателей', 'Вовлечённость', 'Уроков', 'Посещаемость', 'Плюсы', 'Минусы',
+    'Учреждение', 'Тип', 'Групп', 'Обучающихся', 'Преподавателей', 'Вовлечённость', 'Занятий', 'Посещаемость', 'Плюсы', 'Минусы',
   ];
   sheet.getRow(3).font = { bold: true };
   for (const r of [...o.schools, { ...o.total, kind: null }]) {

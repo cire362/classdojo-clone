@@ -20,7 +20,10 @@ export function MessageThreads() {
       {!data && !error && <Skeleton className="h-40" />}
       {data?.length === 0 && (
         <EmptyState icon={<ChatsCircleIcon size={28} />} title="Сообщений пока нет">
-          Родители пишут из своего кабинета. Написать родителю первым можно из карточки {t.student.one.gen}, в разделе «Родители».
+          {t.kind === 'SCHOOL'
+            ? `Родители пишут из своего кабинета. Написать родителю первым можно из карточки ${t.student.one.gen}, в разделе «Родители».`
+            : `${cap(t.student.many.nom)} пишут из своего кабинета. Написать первым можно из карточки ${t.student.one.gen}. Если у группы
+              включены входы родителей, их сообщения тоже придут сюда.`}
         </EmptyState>
       )}
       {data && data.length > 0 && (

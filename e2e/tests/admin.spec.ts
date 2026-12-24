@@ -23,6 +23,7 @@ test('администратор создаёт преподавателя и в
   const login = `e2e.${Date.now().toString(36)}`;
   // Имя уникально, а в конце вход удаляется: тест повторяем и на стенде, где уже были прогоны
   const name = `E2E Преподаватель ${login}`;
+  await page.getByRole('button', { name: /^Преподаватели/ }).click();
   await page.getByRole('button', { name: 'Добавить преподавателя' }).click();
   await page.fill('#teacher-name', name);
   await page.fill('#teacher-login', login);
@@ -64,7 +65,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('main').getByText('Директор', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     for (const section of ['Преподаватели', 'Классы школы', 'Администрация']) {
-      await page.getByRole('button', { name: section, exact: true }).click();
+      const tab = page.getByRole('button', { name: section, exact: true });
+      await tab.click();
+      // Раздел живёт в адресе и меняется отложенно: без этого проверка застаёт кнопку посреди смены цвета
+      await expect(tab).toHaveClass(/active/);
       await expect(page.locator('main li').first()).toBeVisible();
       await animationsDone(page);
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice']).analyze();

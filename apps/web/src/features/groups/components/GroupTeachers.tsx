@@ -108,7 +108,7 @@ export function GroupTeachersSection({ groupId, isOwner }: { groupId: string; is
             </button>
           </div>
           <p className="text-sm text-ink-soft">
-            Коллега сможет вести уроки, отмечать посещаемость, добавлять {t.student.many.acc} и выдавать входы родителям.
+            Коллега сможет вести {t.lesson.many.acc}, отмечать посещаемость, добавлять {t.student.many.acc} и выдавать входы родителям.
             Удалять и архивировать
             группу можете только вы.
           </p>

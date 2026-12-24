@@ -22,7 +22,7 @@ export function ParentSchoolMessages() {
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl">Письмо в {t.org.one.acc}</h1>
         <p className="text-ink-soft">
-          Вопрос, справка или заявление для администрации.{who === 'parent' && ' О ребёнке и уроках пишите преподавателю.'}
+          Вопрос, справка или заявление для администрации.{who === 'parent' && ` О ребёнке и ${t.lesson.many.prep} пишите преподавателю.`}
         </p>
       </div>
       {error && <ErrorBox message={error} onRetry={reload} />}

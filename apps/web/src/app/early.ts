@@ -63,7 +63,13 @@ if (path !== '/login') {
     get(`/teacher/students/${student[1]}/profile`);
   } else if (path === '/' || path === '/hero') {
     const forRole = (r: string | null) => {
-      if (r === 'ADMIN' && path === '/') get('/admin/teachers');
+      if (r === 'ADMIN' && path === '/') {
+        // Раздел панели руководителя записан в адресе; без него открывается обзор за месяц
+        const tab = new URLSearchParams(location.search).get('tab');
+        get('/admin/school');
+        if (!tab) get(`/admin/dashboard?by=group&from=${key(new Date(today.getFullYear(), today.getMonth(), 1))}&to=${key(today)}`);
+        if (tab === 'teachers') get('/admin/teachers');
+      }
       if (r === 'TEACHER' && path === '/') get('/teacher/groups');
       if (r === 'STUDENT') {
         get('/student/profile');

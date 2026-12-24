@@ -58,7 +58,7 @@ export function PostForm({ postTo, noPhotoNames = [], onPosted }: {
       <textarea
         id="post-text"
         className="input min-h-24 resize-y"
-        placeholder="Например: в пятницу урок переносится на 15:00"
+        placeholder={`Например: в пятницу ${t.lesson.one.nom} переносится на 15:00`}
         maxLength={MAX}
         value={text}
         onChange={(e) => setText(e.target.value)}

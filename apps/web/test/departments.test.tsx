@@ -60,7 +60,7 @@ it('декан видит подпись своего подразделения
     if (path === '/admin/teachers') return { teachers: [] } as never;
     return [] as never;
   });
-  renderApp(<AdminPanel />);
+  renderApp(<AdminPanel />, { route: '/?tab=teachers' });
   expect(await screen.findByText('Декан: Факультет ИТ')).toBeVisible();
   expect(screen.queryByRole('button', { name: /Добавить преподавателя/ })).not.toBeInTheDocument();
   expect(screen.queryByText('Подключение преподавателей')).not.toBeInTheDocument();

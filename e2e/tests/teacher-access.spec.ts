@@ -13,6 +13,7 @@ test('директор отключает вход преподавателя и
   try {
     await page.setViewportSize({ width: 375, height: 812 });
     await loginUi(page, ADMIN.login, ADMIN.password);
+    await page.getByRole('button', { name: /^Преподаватели/ }).click();
     await page.getByRole('button', { name: 'Доступ и группы: E2E Уходящий' }).click();
     const dialog = page.getByRole('dialog', { name: 'Доступ: E2E Уходящий' });
     await dialog.getByRole('button', { name: 'Отключить вход' }).click();

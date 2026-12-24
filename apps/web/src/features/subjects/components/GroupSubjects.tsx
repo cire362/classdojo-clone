@@ -59,7 +59,7 @@ export function GroupSubjects({ groupId, subjects, canEdit, onChange }: {
   return (
     <div className="space-y-3">
       <h3 className="text-base">{title}</h3>
-      {subjects.length === 0 && <p className="text-sm text-ink-soft">{title} не назначены: баллы и уроки идут без них.</p>}
+      {subjects.length === 0 && <p className="text-sm text-ink-soft">{title} не назначены: баллы и {t.lesson.many.nom} идут без них.</p>}
       {subjects.length > 0 && (
         <ul className="divide-y divide-line rounded-xl border border-line" aria-label={title}>
           {subjects.map((s) => (

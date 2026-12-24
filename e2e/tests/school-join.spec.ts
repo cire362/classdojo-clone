@@ -14,6 +14,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`преподаватель подключается по коду школы, директор подтверждает заявку (${colorScheme})`, async ({ page, browser }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await loginUi(page, ADMIN.login, ADMIN.password);
+    await page.getByRole('button', { name: /^Преподаватели/ }).click();
     const join = page.getByRole('region', { name: 'Подключение преподавателей' });
     await expect(join.getByRole('button', { name: /^(Новый код|Включить код подключения)$/ })).toBeVisible();
     const hadCode = await join.getByText('Код подключения к школе', { exact: true }).isVisible();
@@ -86,6 +87,7 @@ test('директор добавляет сотрудника: тот види�
     await clerk.setViewportSize({ width: 375, height: 812 });
     await loginUi(clerk, login, password);
     await expect(clerk.getByRole('main').getByText('Сотрудник', { exact: true })).toBeVisible();
+    await clerk.getByRole('button', { name: /^Преподаватели/ }).click();
     await expect(clerk.getByRole('heading', { name: /Преподаватели/ })).toBeVisible();
     await expect(clerk.getByRole('button', { name: 'Добавить преподавателя' })).toHaveCount(0);
     await expect(clerk.getByRole('button', { name: 'Переименовать школу' })).toHaveCount(0);

@@ -49,7 +49,7 @@ export function GroupsList() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl sm:text-3xl">Здравствуйте, {user?.name}</h1>
-        <p className="mt-2 text-ink-soft">Выберите группу, чтобы начать урок.</p>
+        <p className="mt-2 text-ink-soft">Выберите группу, чтобы начать {t.lesson.one.acc}.</p>
       </div>
 
       {error && <ErrorBox message={error} onRetry={reload} />}

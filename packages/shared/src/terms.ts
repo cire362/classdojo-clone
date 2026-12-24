@@ -47,6 +47,10 @@ export interface Terms {
   maxCourse: number;
   /** Предмет в школе, дисциплина в колледже и вузе */
   subject: Noun;
+  /** Урок в школе, занятие в колледже и вузе */
+  lesson: Noun;
+  /** «2-й урок», «2-е занятие»: средний род меняет окончание номера */
+  lessonNeuter: boolean;
 }
 
 const noun = (one: string[], many: string[]): Noun => {
@@ -80,6 +84,15 @@ const DISCIPLINE = noun(
   ['дисциплины', 'дисциплин', 'дисциплинам', 'дисциплины', 'дисциплинами', 'дисциплинах'],
 );
 
+const LESSON = noun(
+  ['урок', 'урока', 'уроку', 'урок', 'уроком', 'уроке'],
+  ['уроки', 'уроков', 'урокам', 'уроки', 'уроками', 'уроках'],
+);
+const SESSION = noun(
+  ['занятие', 'занятия', 'занятию', 'занятие', 'занятием', 'занятии'],
+  ['занятия', 'занятий', 'занятиям', 'занятия', 'занятиями', 'занятиях'],
+);
+
 const STUDENT = noun(
   ['студент', 'студента', 'студенту', 'студента', 'студентом', 'студенте'],
   ['студенты', 'студентов', 'студентам', 'студентов', 'студентами', 'студентах'],
@@ -100,6 +113,8 @@ export const TERMS: Record<InstitutionKind, Terms> = {
     course: 'Параллель',
     maxCourse: 11,
     subject: SUBJECT,
+    lesson: LESSON,
+    lessonNeuter: false,
   },
   COLLEGE: {
     kind: 'COLLEGE',
@@ -121,6 +136,8 @@ export const TERMS: Record<InstitutionKind, Terms> = {
     course: 'Курс',
     maxCourse: 5,
     subject: DISCIPLINE,
+    lesson: SESSION,
+    lessonNeuter: true,
   },
   UNIVERSITY: {
     kind: 'UNIVERSITY',
@@ -139,6 +156,8 @@ export const TERMS: Record<InstitutionKind, Terms> = {
     course: 'Курс',
     maxCourse: 6,
     subject: DISCIPLINE,
+    lesson: SESSION,
+    lessonNeuter: true,
   },
 };
 
@@ -147,6 +166,9 @@ export const termsFor = (kind?: InstitutionKind | null): Terms => TERMS[kind ?? 
 
 /** С заглавной буквы: «Школа», «Колледж» */
 export const cap = (word: string) => word.charAt(0).toLocaleUpperCase('ru') + word.slice(1);
+
+/** «2-й урок» / «2-е занятие» */
+export const nthLesson = (t: Terms, n: number) => `${n}-${t.lessonNeuter ? 'е' : 'й'} ${t.lesson.one.nom}`;
 
 /** «ваша школа» / «ваш колледж», «ваш класс» / «ваша группа» */
 export const your = (feminine: boolean, word: string) => `${feminine ? 'ваша' : 'ваш'} ${word}`;

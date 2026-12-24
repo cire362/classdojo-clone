@@ -11,6 +11,7 @@ import { EmptyState, ProgressBar } from '../../../ui';
 import { WorkCard } from '../../works';
 import { useHeroes, useTerms } from '../../auth';
 import { Glyph } from '../../../ui/Glyph';
+import { nthLesson } from '@heroes/shared/terms';
 
 function PointsTile({ label, sum }: { label: string; sum: PointsSum }) {
   return (
@@ -150,7 +151,7 @@ export function ProfileView({
           (historyByDay.length === 0 ? (
             <EmptyState icon={<StarIcon size={28} weight="fill" />} title="Баллов пока нет">
               {isOwn
-                ? `Работай на ${t.kind === 'SCHOOL' ? 'уроке' : 'занятиях'}, и здесь появятся первые звёзды.`
+                ? `Работай на ${t.lesson.one.prep}, и здесь появятся первые звёзды.`
                 : 'Начисления появятся здесь.'}
             </EmptyState>
           ) : (
@@ -208,7 +209,7 @@ export function ProfileView({
               <p className="text-lg">
                 Был на <b className="tabular-nums">{profile.attendance.attended}</b> из{' '}
                 <b className="tabular-nums">{profile.attendance.total}</b>{' '}
-                {pluralize(profile.attendance.total, 'урока', 'уроков', 'уроков')}
+                {pluralize(profile.attendance.total, t.lesson.one.gen, t.lesson.many.gen, t.lesson.many.gen)}
               </p>
               <ul className="flex flex-wrap gap-2">
                 {profile.attendance.records.map((r) => (
@@ -219,7 +220,7 @@ export function ProfileView({
                   >
                     {formatDate(r.date)}
                     {r.lesson > 1 || profile.attendance.records.some((o) => o.date === r.date && o.lesson !== r.lesson)
-                      ? `, ${r.lesson}-й урок`
+                      ? `, ${nthLesson(t, r.lesson)}`
                       : ''}
                   </li>
                 ))}

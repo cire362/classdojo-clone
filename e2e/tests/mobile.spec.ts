@@ -54,18 +54,18 @@ test('страницы преподавателя и ученика помеща
   }
 });
 
-test('владелец удаляет класс из шапки после подтверждения названия', async ({ page, request }) => {
+test('владелец удаляет класс в настройках после подтверждения названия', async ({ page, request }) => {
   const name = uniq('E2E удаление');
   const group = await tempGroup(request, name);
   try {
     await loginUi(page, TEACHER.login, TEACHER.password);
     await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible();
-    await page.goto(`/g/${group.id}`);
-    await page.getByRole('button', { name: /^Удалить (класс|группу)$/ }).click();
+    await page.goto(`/g/${group.id}/students`);
+    await page.getByRole('button', { name: 'Настройки группы' }).click();
     const dialog = page.getByRole('dialog');
     const confirm = dialog.getByRole('button', { name: /^Удалить (класс|группу)$/ });
     await expect(confirm).toBeDisabled();
-    await dialog.getByRole('textbox').fill(name);
+    await dialog.getByLabel(/^Для подтверждения введите название/).fill(name);
     await confirm.click();
     await expect(page).toHaveURL('/');
     expect((await request.get(`/api/teacher/groups/${group.id}`)).ok()).toBe(false);
@@ -215,6 +215,51 @@ test('настройки группы прокручиваются внутри 
     expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => scrollY)).toBe(before);
     await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeInViewport();
+  } finally {
+    await group.remove();
+  }
+});
+
+
+test('открытая вкладка видна, а на широком экране помещаются все разделы группы', async ({ page, request }) => {
+  const group = await tempGroup(request, uniq('E2E вкладки'), ['Вера Лосева']);
+  try {
+    await loginUi(page, TEACHER.login, TEACHER.password);
+    await expect(page.getByRole('heading', { name: /Здравствуйте/ })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Разделы группы' });
+    for (const [path, name] of [['stats', 'Статистика'], ['works', 'Работы'], ['', 'Урок']]) {
+      await page.goto(`/g/${group.id}/${path}`);
+      const tab = nav.getByRole('link', { name, exact: true });
+      await expect(tab).toHaveAttribute('aria-current', 'page');
+      await expect(tab).toBeInViewport({ ratio: 1 });
+      await expectFits(page);
+    }
+    for (const width of [768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const tab of await nav.getByRole('link').all()) await expect(tab).toBeInViewport({ ratio: 1 });
+      await expectFits(page);
+    }
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`/g/${group.id}/stats`);
+    const sort = page.getByRole('button', { name: 'Посещаемость', exact: true });
+    await expect(sort).toBeVisible();
+    // Палец попадает по сортировке, а слово в заголовке не разорвано на две строки
+    expect((await sort.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const broken = await page.locator('th').evaluateAll((cells) => cells.flatMap((th) => {
+      const texts = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (texts.nextNode()) {
+        for (const word of texts.currentNode.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(texts.currentNode, word.index);
+          range.setEnd(texts.currentNode, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(word[0]);
+        }
+      }
+      return found;
+    }));
+    expect(broken).toEqual([]);
   } finally {
     await group.remove();
   }

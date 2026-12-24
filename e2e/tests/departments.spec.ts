@@ -59,6 +59,8 @@ test('ректор заводит факультет и декана: декан
     await deanPage.setViewportSize({ width: 375, height: 812 });
     await loginUi(deanPage, dean.login, password);
     await expect(deanPage.getByText(`Декан: ${faculty}`)).toBeVisible();
+    await deanPage.getByRole('button', { name: /^Преподаватели/ }).click();
+    await expect(deanPage.getByRole('heading', { name: /Преподаватели/ })).toBeVisible();
     await expect(deanPage.getByRole('button', { name: 'Добавить преподавателя' })).toHaveCount(0);
     await deanPage.getByRole('button', { name: 'Группы вуза', exact: true }).click();
     await expect(deanPage.getByRole('heading', { name: /E2E ИВТ/ })).toBeVisible();

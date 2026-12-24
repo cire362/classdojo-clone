@@ -7,11 +7,13 @@ import { ErrorBox, Skeleton } from '../../../ui';
 import { useToast } from '../../../ui/Toast';
 import { deleteMaterial, fetchMaterials, materialFileUrl, uploadMaterial } from '../api';
 import { KIND_LABEL, formatSize } from '../format';
+import { useTerms } from '../../auth';
 
 const ACCEPT = '.pdf,.doc,.docx,.odt,.rtf,.ppt,.pptx,.odp,.xls,.xlsx,.ods,.txt,.md,.csv,.jpg,.jpeg,.png';
 
 /** Библиотека методичек: загрузка своих материалов и материалы коллег учреждения */
 export function MaterialsLibrary() {
+  const t = useTerms();
   const toast = useToast();
   const { data, error, reload, setData } = useLoad(() => fetchMaterials(), []);
   const [file, setFile] = useState<File | null>(null);
@@ -97,7 +99,7 @@ export function MaterialsLibrary() {
       <div>
         <h1 className="text-2xl sm:text-3xl">Методички</h1>
         <p className="mt-2 max-w-2xl text-ink-soft">
-          Свои материалы к урокам: Word, PDF, PowerPoint, Excel, OpenDocument, картинки и текст. Всё открывается прямо здесь,
+          Свои материалы к {t.lesson.many.dat}: Word, PDF, PowerPoint, Excel, OpenDocument, картинки и текст. Всё открывается прямо здесь,
           без скачивания.
         </p>
       </div>

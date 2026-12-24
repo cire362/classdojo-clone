@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { MusicNotesIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { useLessonMusic } from '../hooks/useLessonMusic';
 import { TRACKS } from '../music';
+import { useTerms } from '../../auth';
 
 /** Один проигрыватель остаётся смонтированным: в проекторе меняется только место панели, и музыка не прерывается. */
 export function LessonMusic({ projector, target }: { projector: boolean; target: HTMLElement | null }) {
+  const t = useTerms();
   const music = useLessonMusic();
   const { settings, playing, error } = music;
   const [open, setOpen] = useState(false);
@@ -22,7 +24,7 @@ export function LessonMusic({ projector, target }: { projector: boolean; target:
   }, [open]);
 
   const panel = (
-    <section aria-label="Музыка на уроке" className={projector ? 'mb-6' : open ? 'w-full' : ''}>
+    <section aria-label={`Музыка на ${t.lesson.one.prep}`} className={projector ? 'mb-6' : open ? 'w-full' : ''}>
       {!open ? (
         <button
           ref={toggle}
@@ -39,7 +41,7 @@ export function LessonMusic({ projector, target }: { projector: boolean; target:
         <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 font-sans text-base font-semibold">
-              <MusicNotesIcon size={22} aria-hidden /> Музыка на уроке
+              <MusicNotesIcon size={22} aria-hidden /> Музыка на {t.lesson.one.prep}
             </h2>
             <button
               className="icon-btn -mr-2 -mt-2"
@@ -86,7 +88,9 @@ export function LessonMusic({ projector, target }: { projector: boolean; target:
             </div>
             <p role="status" className="text-sm font-semibold">{playing ? `Играет: ${track.title}` : 'Музыка выключена'}</p>
             {error && <p role="alert" className="text-sm text-minus">{error}</p>}
-            <p className="text-sm text-ink-soft">Мелодии создаются прямо в браузере. Музыка играет, пока открыт экран урока.</p>
+            <p className="text-sm text-ink-soft">
+              Мелодии создаются прямо в браузере. Музыка играет, пока открыт экран {t.lesson.one.gen}.
+            </p>
           </div>
         </div>
       )}

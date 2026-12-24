@@ -91,6 +91,10 @@
     font-feature-settings: 'tnum' 0;
     overflow-wrap: anywhere;
   }
+  /* Заголовок столбца не рвём посреди слова: узкая таблица прокручивается внутри своей области */
+  th {
+    overflow-wrap: break-word;
+  }
   h1,
   h2,
   h3 {

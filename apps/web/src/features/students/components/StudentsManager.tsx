@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PrinterIcon, UsersIcon } from '@phosphor-icons/react';
+import { GearSixIcon, PrinterIcon, UsersIcon } from '@phosphor-icons/react';
 import { IssueCardsButton } from '../../codes';
 import { GroupSettingsModal, useGroup } from '../../groups';
 import { BroadcastButton } from '../../messages';
@@ -68,20 +68,27 @@ export function StudentsManager() {
       <section className="min-w-0 space-y-4">
         <PageTitle
           actions={
-            data.students.length > 0 && (
-              <>
+            <>
+              {data.students.length > 0 && (
                 <Link to={`/g/${data.group.id}/print`} className="btn btn-secondary btn-sm">
                   <PrinterIcon size={18} /> Лист с логинами
                 </Link>
-                {!data.group.archivedAt && <IssueCardsButton groupId={data.group.id} className="btn btn-secondary btn-sm" />}
-                {!data.group.archivedAt && withoutParents < data.students.length && <BroadcastButton groupId={data.group.id} />}
-                {!data.group.archivedAt && data.group.parentsEnabled && withoutParents > 0 && (
-                  <button className="btn btn-secondary btn-sm" onClick={() => setParentsConfirm(true)}>
-                    <UsersIcon size={18} /> Входы родителям
-                  </button>
-                )}
-              </>
-            )
+              )}
+              {data.students.length > 0 && !data.group.archivedAt && (
+                <>
+                  <IssueCardsButton groupId={data.group.id} className="btn btn-secondary btn-sm" />
+                  {withoutParents < data.students.length && <BroadcastButton groupId={data.group.id} />}
+                  {data.group.parentsEnabled && withoutParents > 0 && (
+                    <button className="btn btn-secondary btn-sm" onClick={() => setParentsConfirm(true)}>
+                      <UsersIcon size={18} /> Входы родителям
+                    </button>
+                  )}
+                </>
+              )}
+              <button className="btn btn-secondary btn-sm" onClick={() => setGroupEdit(true)}>
+                <GearSixIcon size={18} /> Настройки группы
+              </button>
+            </>
           }
         >
           {data.students.length} {pluralize(data.students.length, t.student.one.nom, t.student.one.gen, t.student.many.gen)}
@@ -98,9 +105,6 @@ export function StudentsManager() {
           <StudentRoster students={visibleStudents} onRename={setEditing} onMove={setMoving} onResetPassword={resetPassword} onDelete={setDeleting} />
         )}
 
-        <button className="btn btn-ghost btn-sm" onClick={() => setGroupEdit(true)}>
-          Настройки группы
-        </button>
       </section>
 
       {data.group.archivedAt ? (

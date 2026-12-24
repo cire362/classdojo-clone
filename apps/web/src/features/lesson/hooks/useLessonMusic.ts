@@ -34,7 +34,7 @@ export function useLessonMusic() {
     } catch {
       if (current === request.current) {
         setPlaying(false);
-        setError('Звук недоступен. Урок можно продолжать без музыки.');
+        setError('Звук недоступен. Можно продолжать без музыки.');
       }
     }
   }

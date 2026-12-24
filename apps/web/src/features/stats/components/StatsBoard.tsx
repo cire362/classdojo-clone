@@ -8,7 +8,7 @@ import { useGroup } from '../../groups';
 import { WeeklyPoints } from './WeeklyPoints';
 import { fetchStats } from '../api';
 import { useTerms } from '../../auth';
-import { cap } from '@heroes/shared/terms';
+import { cap, nthLesson } from '@heroes/shared/terms';
 import { SubjectSummaryTable } from '../../subjects';
 
 function presets() {
@@ -52,8 +52,12 @@ export function StatsBoard() {
 
   const xlsxUrl = `/api/teacher/groups/${group.group.id}/stats.xlsx?from=${range.from}&to=${range.to}`;
   const th = (key: SortKey, label: string, cls = '') => (
-    <th className={`px-3 py-3 font-semibold ${cls}`}>
-      <button className={`inline-flex items-center gap-1 ${sort === key ? 'text-ink' : ''}`} onClick={() => setSort(key)} aria-pressed={sort === key}>
+    <th className={`px-3 font-semibold ${cls}`}>
+      <button
+        className={`inline-flex min-h-11 items-center gap-1 ${sort === key ? 'text-ink' : ''}`}
+        aria-pressed={sort === key}
+        onClick={() => setSort(key)}
+      >
         {label}
         {sort === key && <span aria-hidden>↓</span>}
       </button>
@@ -102,7 +106,7 @@ export function StatsBoard() {
         <>
           {group.students.length === 0 ? (
             <EmptyState icon={<CalendarCheckIcon size={28} />} title="Пока нечего считать">
-              Добавьте {t.student.many.acc} и проведите первый урок.
+              Добавьте {t.student.many.acc} и проведите {t.lessonNeuter ? 'первое' : 'первый'} {t.lesson.one.acc}.
             </EmptyState>
           ) : (
             <div className={`card overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
@@ -151,7 +155,7 @@ export function StatsBoard() {
           )}
 
           <section className="space-y-3">
-            <h2 className="text-lg">Уроки за период</h2>
+            <h2 className="text-lg">{cap(t.lesson.many.nom)} за период</h2>
             {data.sessions.length === 0 ? (
               <p className="text-ink-soft">Посещаемость за этот период не отмечалась.</p>
             ) : (
@@ -161,7 +165,7 @@ export function StatsBoard() {
                     <span className="font-medium">
                       {formatDate(s.date)}
                       {(s.lesson > 1 || data.sessions.some((o) => o.date === s.date && o.id !== s.id)) && (
-                        <span className="block text-sm font-normal text-ink-soft">{s.lesson}-й урок</span>
+                        <span className="block text-sm font-normal text-ink-soft">{nthLesson(t, s.lesson)}</span>
                       )}
                     </span>
                     <span className="text-right text-sm text-ink-soft">

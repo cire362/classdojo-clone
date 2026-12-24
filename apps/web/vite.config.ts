@@ -159,7 +159,7 @@ const APP_CHUNK = new RegExp(
     'features/notifications/notify',
     'features/profile/components/ProfileSkeleton',
     'lib/(api|hooks|network)',
-    'ui/(index|Toast|PageSkeleton|ChunkErrorBoundary)',
+    'ui/(index|Toast|TabNav|PageSkeleton|ChunkErrorBoundary)',
   ]
     .join('|')
     .replaceAll('/', '[\\\\/]')})\\.tsx?$`,
