@@ -28,6 +28,8 @@ const loaders: Record<PageKey, () => Promise<any>> = {
   schoolJoin: remember(() => import('../pages/SchoolJoin')),
   schoolNews: remember(() => import('../pages/SchoolNews')),
   schoolMessages: remember(() => import('../pages/SchoolMessages')),
+  settings: remember(() => import('../pages/Settings')),
+  schedule: remember(() => import('../pages/Schedule')),
   studentChat: remember(() => import('../pages/student/Chat')),
   groups: remember(() => import('../pages/teacher/Groups')),
   groupLayout: remember(() => import('../pages/teacher/GroupLayout')),
@@ -42,13 +44,13 @@ const loaders: Record<PageKey, () => Promise<any>> = {
   stats: remember(() => import('../pages/teacher/Stats')),
   groupFeed: remember(() => import('../pages/teacher/Feed')),
   groupCalendar: remember(() => import('../pages/teacher/Calendar')),
+  groupSchedule: remember(() => import('../pages/teacher/Schedule')),
   groupWorks: remember(() => import('../pages/teacher/Works')),
   groupAssignments: remember(() => import('../pages/teacher/Assignments')),
   rewards: remember(() => import('../pages/teacher/Rewards')),
   rewardRequests: remember(() => import('../pages/teacher/RewardRequests')),
   messages: remember(() => import('../pages/teacher/Messages')),
   studentView: remember(() => import('../pages/teacher/StudentView')),
-  settings: remember(() => import('../pages/teacher/Settings')),
   cabinet: remember(() => import('../pages/student/Cabinet')),
   myHero: remember(() => import('../pages/student/MyHero')),
   studentWorld: remember(() => import('../pages/student/World')),
@@ -109,6 +111,8 @@ export const MyHeroPage = page(loaders.myHero, 'MyHeroPage');
 export const ParentHomePage = page(loaders.parentHome, 'ParentHomePage');
 export const GroupFeedPage = page(loaders.groupFeed, 'GroupFeedPage');
 export const GroupCalendarPage = page(loaders.groupCalendar, 'GroupCalendarPage');
+export const GroupSchedulePage = page(loaders.groupSchedule, 'GroupSchedulePage');
+export const SchedulePage = page(loaders.schedule, 'SchedulePage');
 export const StudentCalendarPage = page(loaders.studentCalendar, 'StudentCalendarPage');
 export const MessagesPage = page(loaders.messages, 'MessagesPage');
 export const ThreadPage = page(loaders.messages, 'ThreadPage');
@@ -129,12 +133,12 @@ const byRole = {
     loaders.groups, loaders.groupLayout, loaders.lesson, loaders.students, loaders.print, loaders.reasons,
     loaders.attendance, loaders.stats, loaders.studentView, loaders.settings, loaders.groupFeed, loaders.groupCalendar,
     loaders.messages, loaders.rewards, loaders.rewardRequests, loaders.groupWorks, loaders.groupAssignments, loaders.schoolNews,
-    loaders.stream, loaders.teacherWorld, loaders.materials, loaders.material,
+    loaders.stream, loaders.teacherWorld, loaders.materials, loaders.material, loaders.groupSchedule, loaders.schedule,
   ],
   STUDENT: [
     loaders.cabinet, loaders.myHero, loaders.studentFeed, loaders.studentCalendar,
     loaders.shop, loaders.notifications, loaders.studentWorks, loaders.studentAssignments, loaders.schoolNews, loaders.schoolMessages,
-    loaders.studentChat, loaders.studentWorld,
+    loaders.studentChat, loaders.studentWorld, loaders.schedule,
   ],
   PARENT: [loaders.parentHome, loaders.schoolNews, loaders.schoolMessages],
 };

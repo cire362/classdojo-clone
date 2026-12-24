@@ -1,6 +1,8 @@
 /** Типы ответов API: группы, урок и команды */
 import type { HeroParts } from '../hero/catalog.js';
+import type { Deadline } from './assignments.js';
 import type { Hero } from './profile.js';
+import type { ScheduledLesson } from './schedule.js';
 
 export interface GroupListItem {
   id: string;
@@ -80,6 +82,12 @@ export interface ClassEvent {
   remindDays: number | null;
 }
 
+/** Месяц календаря: события преподавателя и сроки сдачи заданий — у преподавателя всех, у ученика и родителя выданных ему */
+export interface CalendarMonth {
+  events: ClassEvent[];
+  deadlines: Deadline[];
+}
+
 /** План урока: шаги по порядку и номер текущего, с нуля */
 export interface LessonPlan {
   steps: string[];
@@ -89,7 +97,9 @@ export interface LessonPlan {
 export interface GroupDetails {
   classGoal: ClassGoal | null;
   /** Дисциплины группы и их преподаватели */
-  subjects: GroupSubject[];
+  subjects: LessonSubject[];
+  /** Занятие этого преподавателя, которое сейчас идёт по расписанию; null — сегодня его нет */
+  lessonNow: ScheduledLesson | null;
   plan: LessonPlan;
   group: {
     id: string;
@@ -132,6 +142,13 @@ export interface GroupSubject {
   id: string;
   subject: { id: string; name: string };
   teacher: { id: string; name: string };
+  /** Сколько раз стоит в расписании: вместе с дисциплиной уйдут и эти занятия */
+  scheduled: number;
+}
+
+/** Дисциплина группы глазами преподавателя: mine — ведёт её он сам */
+export interface LessonSubject extends GroupSubject {
+  mine: boolean;
 }
 
 /** Сводка по дисциплине за период: уроки, посещаемость и баллы; subject = null — без дисциплины */

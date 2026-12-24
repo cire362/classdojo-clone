@@ -6,7 +6,9 @@ import { ErrorBox, Skeleton } from '../../../ui';
 import { fetchWeeklySummary } from '../api';
 import { Glyph } from '../../../ui/Glyph';
 import { useTerms } from '../../auth';
+import { markTitle } from '@heroes/shared/attendance';
 import { cap, nthLesson } from '@heroes/shared/terms';
+import { absenceSummary } from './AttendanceHistory';
 
 const signed = (value: number) => value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : '0';
 const fullDate = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
@@ -69,8 +71,8 @@ export function WeeklySummary({ child }: { child: Pick<ParentChild, 'id' | 'name
         {report.attendance.total ? <>
           <p>
             Посещено <b className="tabular-nums">{report.attendance.attended} из {report.attendance.total}</b>{' '}
-            {pluralize(report.attendance.total, t.lesson.one.gen, t.lesson.many.gen, t.lesson.many.gen)}. Пропущено:{' '}
-            <b className="tabular-nums">{report.attendance.missed}</b>.
+            {pluralize(report.attendance.total, t.lesson.one.gen, t.lesson.many.gen, t.lesson.many.gen)}.{' '}
+            {absenceSummary(report.attendance) || 'Пропусков нет.'}
           </p>
           <ul className="divide-y divide-line">
             {report.attendance.records.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-3">
@@ -78,7 +80,9 @@ export function WeeklySummary({ child }: { child: Pick<ParentChild, 'id' | 'name
                 <p className="break-words font-medium">{formatDate(r.date)}, {nthLesson(t, r.lesson)}</p>
                 <p className="break-words text-sm text-ink-soft">{r.groupName}</p>
               </div>
-              <span className={`chip shrink-0 ${r.present ? 'bg-plus-bg text-plus' : 'bg-surface-2 text-ink-soft'}`}>{r.present ? 'Посещение' : 'Пропуск'}</span>
+              <span className={`chip max-w-[55%] shrink-0 text-right ${r.present ? 'bg-plus-bg text-plus' : 'bg-surface-2 text-ink-soft'}`}>
+                {markTitle(r)}
+              </span>
             </li>)}
           </ul>
         </> : <p className="text-ink-soft">Отметок за эту неделю пока нет.</p>}

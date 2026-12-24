@@ -37,6 +37,26 @@ export async function tempGroup(request: APIRequestContext, name: string, studen
   };
 }
 
+/** Предмет в каталоге учреждения, который в группе ведёт сам teacher; из каталога его убирает администратор */
+export async function ownSubject(request: APIRequestContext, groupId: string, name: string) {
+  await loginApi(request);
+  const me = (await (await request.get('/api/auth/me')).json()).user.name;
+  const teacher = (await (await request.get('/api/teacher/school-teachers')).json()).find((t: { name: string }) => t.name === me);
+  const list = await (await request.post('/api/teacher/subjects', { headers: H, data: { name } })).json();
+  const id: string = list.find((s: { name: string }) => s.name === name).id;
+  const data = { subjectId: id, teacherId: teacher.id };
+  const link = await request.post(`/api/teacher/groups/${groupId}/subjects`, { headers: H, data });
+  expect(link.ok()).toBeTruthy();
+  return {
+    id,
+    remove: async () => {
+      await loginApi(request, process.env.E2E_ADMIN_LOGIN ?? 'admin', process.env.E2E_ADMIN_PASSWORD ?? 'admin12345');
+      await request.delete(`/api/admin/subjects/${id}`, { headers: H });
+      await loginApi(request);
+    },
+  };
+}
+
 export const uniq = (prefix: string) => `${prefix} ${Date.now().toString(36)}`;
 
 /**

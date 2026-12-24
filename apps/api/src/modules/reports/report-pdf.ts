@@ -1,3 +1,4 @@
+import { markTitle } from '@heroes/shared/attendance';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { openSync, type Font } from 'fontkit';
@@ -140,14 +141,15 @@ export function reportPdf(report: StudentReport): Promise<Buffer> {
         'За выбранный период начислений и списаний нет.',
       );
       y += 10;
-      const { total, attended, missed } = report.attendance;
-      paragraph(`Посещаемость: отмечено ${total}, посещено ${attended}, пропущено ${missed}.`, 11);
+      const { total, attended, late, missed, sick, excused, unexcused } = report.attendance;
+      paragraph(`Посещаемость: отмечено ${total}, посещено ${attended}${late ? ` (с опозданием ${late})` : ''}, пропущено ${missed}.`, 11);
+      if (missed) paragraph(`Пропуски: без причины ${unexcused}, по болезни ${sick}, по уважительной причине ${excused}.`, 11);
       paragraph(`${cap(lesson.many.nom)} без отметки не считаются пропусками. Траты в магазине не входят в суммы баллов.`, 9, SOFT);
       table(
         `Отметки по ${lesson.many.dat}`,
         ['Дата', cap(lesson.one.nom), 'Отметка', 'Группа'],
-        [82, 64, 92, width - 238],
-        report.attendance.records.map((r) => [fmt(r.date), String(r.lesson), r.present ? 'Посещение' : 'Пропуск', r.groupName]),
+        [82, 64, 132, width - 278],
+        report.attendance.records.map((r) => [fmt(r.date), String(r.lesson), markTitle(r), r.groupName]),
         'Отметок посещаемости за выбранный период нет.',
       );
       const STATUS = { NONE: 'Не сдано', PENDING: 'На проверке', APPROVED: 'Принято', RETURNED: 'На доработке' } as const;

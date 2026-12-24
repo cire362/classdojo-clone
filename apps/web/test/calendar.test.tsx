@@ -1,8 +1,8 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Calendar } from '../src/features/calendar/components/Calendar';
 import { GroupCalendar } from '../src/features/calendar/components/GroupCalendar';
-import type { ClassEvent } from '../src/lib/api';
+import type { ClassEvent, Deadline } from '../src/lib/api';
 import { groupData, renderInGroup } from './group-harness';
 import { renderApp } from './render';
 
@@ -18,8 +18,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-function reply(events: ClassEvent[]) {
-  api.mockImplementation(async (method) => (method === 'GET' ? events : EVENT) as never);
+function reply(events: ClassEvent[], deadlines: Deadline[] = []) {
+  api.mockImplementation(async (method) => (method === 'GET' ? { events, deadlines } : EVENT) as never);
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -55,7 +55,7 @@ it('пустой месяц объясняется по-разному для п
   expect(await screen.findByText(/Добавьте контрольные/)).toBeVisible();
   view.unmount();
   renderApp(<Calendar path="/student/events" />);
-  expect(await screen.findByText(/Когда преподаватель добавит событие/)).toBeVisible();
+  expect(await screen.findByText(/Здесь появятся события, которые добавит преподаватель, и сроки/)).toBeVisible();
 });
 
 it('новое событие: без названия нельзя, напоминание и время уходят в запросе', async () => {
@@ -115,4 +115,34 @@ it('в архивной группе календарь только для чт
   renderInGroup(<GroupCalendar />, groupData({ archivedAt: '2026-10-01T00:00:00.000Z' }));
   expect(await screen.findByText('Контрольная')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Событие' })).not.toBeInTheDocument();
+});
+
+const DUE: Deadline = { id: 'a1', title: 'Отчёт по практике', subject: 'Базы данных', dueOn: '2026-11-20', status: 'NONE', progress: null };
+
+it('срок задания стоит в своём дне после событий и ведёт к заданию; менять его в календаре нельзя', async () => {
+  const early = { ...DUE, id: 'a2', title: 'Реферат', dueOn: '2026-11-05' };
+  reply([EVENT], [early, DUE, { ...DUE, id: 'a3', title: 'Эссе', status: 'APPROVED' }]);
+  renderApp(<Calendar path={PATH} assignmentLink={(id) => `/assignments#${id}`} />);
+  const day = await screen.findByRole('region', { name: /20 ноября/ });
+  expect(within(day).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    '09:30КонтрольнаяГлава 3',
+    'СрокОтчёт по практикеБазы данныхНе сдано',
+    'СрокЭссеБазы данныхПринято',
+  ]);
+  expect(screen.getAllByRole('region')[0]).toHaveTextContent('Реферат');
+  expect(screen.getByRole('link', { name: /Отчёт по практике/ })).toHaveAttribute('href', '/assignments#a1');
+});
+
+it('преподаватель видит, сколько сдали, и открывает ответы; у родителя срок без ссылки', async () => {
+  reply([], [{ ...DUE, status: null, progress: { submitted: 3, assigned: 20 } }]);
+  const teacher = renderInGroup(<GroupCalendar />, groupData());
+  const link = await screen.findByRole('link', { name: /Отчёт по практике/ });
+  expect(link).toHaveAttribute('href', '/g/g1/assignments/a1');
+  expect(link).toHaveTextContent('Сдали 3 из 20');
+  expect(screen.queryByRole('button', { name: /^Изменить/ })).not.toBeInTheDocument();
+  teacher.unmount();
+  reply([], [DUE]);
+  renderApp(<Calendar path="/parent/children/s1/events" />);
+  expect(await screen.findByText('Не сдано')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Отчёт/ })).not.toBeInTheDocument();
 });

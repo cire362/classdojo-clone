@@ -9,6 +9,8 @@ export default mergeConfig(
       setupFiles: ['./test/setup.ts'],
       css: false,
       restoreMocks: true,
+      // С Vitest 4 restoreMocks возвращает только шпионов, а vi.fn() помнит вызовы прошлого теста
+      mockReset: true,
     },
   }),
 );

@@ -14,6 +14,7 @@ import { createDefaultRewards, pendingRequestCount } from '../rewards/index.js';
 import { groupTeams } from '../teams/index.js';
 import { pendingWorkCount } from '../works/index.js';
 import { pendingAnswerCount } from '../assignments/index.js';
+import { groupLessonNow } from '../schedule/index.js';
 import { groupSubjects } from '../subjects/index.js';
 
 type OwnedGroup = {
@@ -61,7 +62,7 @@ export async function createGroup(teacherId: string, name: string): Promise<Omit
   return { id: group.id, name: group.name, subtractTeacher: group.subtractTeacher, archivedAt: null, studentsCount: 0, previewHeroes: [] };
 }
 
-/** teacherId — кто смотрит: счётчик работ считает адресованные ему */
+/** teacherId — кто смотрит: счётчик работ считает адресованные ему, а его дисциплины отмечены */
 export async function groupDetails(group: OwnedGroup, teacherId: string): Promise<GroupDetails> {
   const [students, reasons, today] = await Promise.all([
     prisma.student.findMany({
@@ -72,7 +73,7 @@ export async function groupDetails(group: OwnedGroup, teacherId: string): Promis
     manualReasons(group.id),
     todayAttendance(group.id),
   ]);
-  const [summaries, teams, pendingRewards, pendingWorks, pendingAnswers, goal, plan, subjects] = await Promise.all([
+  const [summaries, teams, pendingRewards, pendingWorks, pendingAnswers, goal, plan, subjects, lessonNow] = await Promise.all([
     cardSummaries(students.map((s) => s.id)),
     groupTeams(group.id),
     pendingRequestCount(group.id),
@@ -81,6 +82,7 @@ export async function groupDetails(group: OwnedGroup, teacherId: string): Promis
     classGoal(group.id),
     lessonPlan(group.id),
     groupSubjects(group.id),
+    groupLessonNow(group.id, teacherId),
   ]);
   return {
     group: {
@@ -108,7 +110,8 @@ export async function groupDetails(group: OwnedGroup, teacherId: string): Promis
     reasons,
     teams,
     classGoal: goal,
-    subjects,
+    subjects: subjects.map((s) => ({ ...s, mine: s.teacher.id === teacherId })),
+    lessonNow,
     plan,
     pendingRewards,
     pendingWorks,

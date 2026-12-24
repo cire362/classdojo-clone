@@ -1,3 +1,4 @@
+import { attendanceTotals } from '@heroes/shared/attendance';
 import type { WeeklySummary } from '@heroes/shared/api';
 import { prisma } from '../../platform/db.js';
 import { addDays, dateKey, dbDate, dbDateKey, localDayStart, startOfWeek } from '../../platform/dates.js';
@@ -32,7 +33,9 @@ export async function weeklySummary(studentId: string, week?: string): Promise<W
     });
     const marks = await tx.attendance.findMany({
       where: { studentId, session: { date: { gte: dbDate(period.from), lte: dbDate(period.to) } } },
-      select: { id: true, present: true, session: { select: { date: true, lessonNumber: true, group: { select: { name: true } } } } },
+      select: {
+        id: true, present: true, note: true, session: { select: { date: true, lessonNumber: true, group: { select: { name: true } } } },
+      },
       orderBy: [{ session: { date: 'asc' } }, { session: { lessonNumber: 'asc' } }, { id: 'asc' }],
     });
     return { events, marks };
@@ -50,17 +53,17 @@ export async function weeklySummary(studentId: string, week?: string): Promise<W
     grouped.set(key, row);
   }
   points.net = points.earned - points.lost;
-  const attended = marks.filter((r) => r.present).length;
   return {
     studentId, ...period, points,
     reasons: [...grouped.values()].sort((a, b) => b.earned - a.earned || b.lost - a.lost || a.name.localeCompare(b.name, 'ru')),
     attendance: {
-      total: marks.length, attended, missed: marks.length - attended,
+      ...attendanceTotals(marks),
       records: marks.map((r) => ({
         id: r.id,
         date: dbDateKey(r.session.date),
         lesson: r.session.lessonNumber,
         present: r.present,
+        note: r.note,
         groupName: r.session.group.name,
       })),
     },

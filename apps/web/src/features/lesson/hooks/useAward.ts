@@ -5,7 +5,6 @@ import { pluralize } from '../../../lib/hooks';
 import { useToast } from '../../../ui/Toast';
 import { awardPoints, fetchGoal, undoPoints } from '../api';
 import { useTerms } from '../../auth';
-import { currentSubject } from '../../../lib/subject';
 
 export interface Burst {
   key: number;
@@ -14,8 +13,8 @@ export interface Burst {
   level?: number;
 }
 
-/** Начисление с отметкой на карточках, поздравлением и отменой из уведомления */
-export function useAward(onAwarded: () => void) {
+/** Начисление по дисциплине занятия с отметкой на карточках, поздравлением и отменой из уведомления */
+export function useAward(subjectId: string | null, onAwarded: () => void) {
   const t = useTerms();
   const { data, setData } = useGroup();
   const toast = useToast();
@@ -36,7 +35,7 @@ export function useAward(onAwarded: () => void) {
 
   async function award(ids: string[], reason: Reason) {
     try {
-      const res = await awardPoints(data.group.id, ids, reason.id, currentSubject(data.group.id, data.subjects));
+      const res = await awardPoints(data.group.id, ids, reason.id, subjectId);
       const before = new Map(students.map((s) => [s.id, s.level]));
       applySummaries(res.summaries, res.classGoal);
       onAwarded();

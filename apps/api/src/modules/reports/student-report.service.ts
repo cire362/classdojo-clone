@@ -1,3 +1,4 @@
+import { attendanceTotals } from '@heroes/shared/attendance';
 import { levelForPoints } from '@heroes/shared';
 import { prisma } from '../../platform/db.js';
 import { addDays, dateKey, dbDate, dbDateKey, localDayStart } from '../../platform/dates.js';
@@ -23,7 +24,9 @@ export async function studentReport(studentId: string, teacherId: string, query:
     });
     const marks = await tx.attendance.findMany({
       where: { studentId, session: { date: { gte: dbDate(period.from), lte: dbDate(period.to) } } },
-      select: { present: true, session: { select: { date: true, lessonNumber: true, group: { select: { name: true } } } } },
+      select: {
+        present: true, note: true, session: { select: { date: true, lessonNumber: true, group: { select: { name: true } } } },
+      },
       orderBy: [{ session: { date: 'asc' } }, { session: { lessonNumber: 'asc' } }, { id: 'asc' }],
     });
     const range = { gte: localDayStart(period.from), lt: addDays(localDayStart(period.to), 1) };
@@ -39,7 +42,7 @@ export async function studentReport(studentId: string, teacherId: string, query:
       select: {
         assignment: {
           select: {
-            title: true, dueOn: true, points: true,
+            title: true, dueOn: true, points: true, subject: { select: { name: true } },
             works: { where: { studentId }, orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, pointEventId: true } },
           },
         },
@@ -56,26 +59,24 @@ export async function studentReport(studentId: string, teacherId: string, query:
       reasons.set(e.reasonName, row);
     }
     points.net = points.earned - points.lost;
-    const attended = marks.filter((m) => m.present).length;
     return {
       studentName: student.name, groupName: student.group.name, teacherName: teacher.name,
       ...period, generatedAt: new Date().toISOString(), level: levelForPoints(earned._sum.value ?? 0), points,
       reasons: [...reasons.values()].sort((a, b) => b.earned - a.earned || b.lost - a.lost || a.name.localeCompare(b.name, 'ru')),
       works: works.map((w) => ({ title: w.title, date: dateKey(w.decidedAt!) })),
       assignments: assigned.map(({ assignment: a }) => ({
-        title: a.title,
+        title: a.subject ? `${a.title} (${a.subject.name})` : a.title,
         dueOn: a.dueOn ? dbDateKey(a.dueOn) : null,
         status: a.works[0]?.status ?? ('NONE' as const),
         points: a.works[0]?.pointEventId ? a.points : 0,
       })),
       attendance: {
-        total: marks.length,
-        attended,
-        missed: marks.length - attended,
+        ...attendanceTotals(marks),
         records: marks.map((m) => ({
           date: dbDateKey(m.session.date),
           lesson: m.session.lessonNumber,
           present: m.present,
+          note: m.note,
           groupName: m.session.group.name,
         })),
       },

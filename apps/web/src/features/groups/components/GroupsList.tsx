@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowRightIcon, PlusIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { useAuth, useTerms } from '../../auth';
@@ -9,12 +9,14 @@ import { useToast } from '../../../ui/Toast';
 import { pluralize, useLoad } from '../../../lib/hooks';
 import { createGroup, fetchGroups, restoreGroup } from '../api';
 
-export function GroupsList() {
+/** Группы преподавателя. today — что стоит над ними; пока waiting, на месте групп заглушка: они не сдвинутся */
+export function GroupsList({ today, waiting = false }: { today?: ReactNode; waiting?: boolean }) {
   const t = useTerms();
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const { data, error, loading, reload } = useLoad(() => fetchGroups(), []);
+  const { data: loaded, error, loading, reload } = useLoad(() => fetchGroups(), []);
+  const data = waiting ? null : loaded;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -54,9 +56,11 @@ export function GroupsList() {
 
       {error && <ErrorBox message={error} onRetry={reload} />}
 
+      {today}
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="grid grid-cols-1 content-start gap-3 sm:grid-cols-2">
-          {loading && !data && [0, 1].map((i) => <Skeleton key={i} className="h-36" />)}
+          {(loading || waiting) && !data && [0, 1].map((i) => <Skeleton key={i} className="h-36" />)}
           {active.map((g) => (
             <Link
               key={g.id}

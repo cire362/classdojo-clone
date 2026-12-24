@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { LESSONS_PER_DAY } from '@heroes/shared/schedule';
 import { useGroup } from '../../groups';
-import type { Detection } from '../../../lib/api';
+import type { AttendanceDay, Detection } from '../../../lib/api';
 import { dateKey, useLoad } from '../../../lib/hooks';
 import { CancelledError, withRetry, type RetryStatus } from '../../../lib/network';
 import { useToast } from '../../../ui/Toast';
 import { deleteAttendance, detectPeople, fetchAttendanceDay, saveAttendance, setSubtractTeacher } from '../api';
 import { prepareImage } from '../../../lib/photo';
-import { currentSubject } from '../../../lib/subject';
 import { useTerms } from '../../auth';
+import { currentSubject, rememberSubject } from '../../../lib/subject';
 import { nthLesson } from '@heroes/shared/terms';
-
-/** Дисциплина уходит, только если выбрана: без неё запрос прежний */
-const withSubject = (subjectId: string | null) => (subjectId ? { subjectId } : {});
+import { useMarks } from './useMarks';
 
 /** Сервису подсчёта хватает 1600 точек, а загрузка с телефона идёт быстрее */
 const PHOTO_SIDE = 1600;
@@ -29,13 +29,21 @@ export function useAttendance() {
   const [preview, setPreview] = useState<string | null>(null);
   const [detection, setDetection] = useState<Detection | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [present, setPresent] = useState<Set<string>>(new Set());
+  const marks = useMarks();
+  // Прежняя отметка остаётся при своей дисциплине: её мог поставить другой преподаватель
+  const [subject, setSubject] = useState<{ marked: boolean; recorded: { id: string; name: string } | null; id: string | null }>(
+    { marked: false, recorded: null, id: null },
+  );
   const [subtract, setSubtract] = useState(data.group.subtractTeacher);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>(0);
   const [date, setDateState] = useState(dateKey());
-  // null — «последний отмеченный урок этого дня» (решает сервер)
-  const [lesson, setLesson] = useState<number | null>(null);
+  // null — занятие по расписанию или последнее отмеченное (решает сервер); с главной приходит готовый номер
+  const [params] = useSearchParams();
+  const [lesson, setLesson] = useState<number | null>(() => {
+    const asked = Number(params.get('lesson'));
+    return Number.isInteger(asked) && asked >= 1 && asked <= LESSONS_PER_DAY ? asked : null;
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Подготовленное фото держим в памяти вкладки только для повторной отправки
   const photoRef = useRef<Blob | null>(null);
@@ -56,9 +64,12 @@ export function useAttendance() {
   latest.current = { day, date, lesson };
   const lessons = day?.lessons ?? [];
   const currentLesson = lesson ?? day?.lesson ?? 1;
-  const nextLesson = Math.max(0, ...lessons.map((l) => l.lesson)) + 1;
+  // Занятия дня: по расписанию и уже отмеченные
+  const planned = day?.scheduled ?? [];
+  const numbers = [...new Set([...planned, ...lessons].map((l) => l.lesson))].sort((a, b) => a - b);
+  const nextLesson = Math.max(0, ...numbers) + 1;
   // Номер урока показываем, только когда в этот день уроков больше одного
-  const multi = lessons.length > 1 || currentLesson > 1;
+  const multi = numbers.length > 1 || currentLesson > 1;
   const lessonLabel = multi ? `, ${nthLesson(t, currentLesson)}` : '';
 
   function setDate(d: string) {
@@ -90,10 +101,16 @@ export function useAttendance() {
     return loaded;
   }
 
+  /** Дисциплина новой отметки: сегодня с учётом выбора на экране занятия, за другой день — строго по расписанию */
+  function newSubject({ scheduled, lesson: chosen }: AttendanceDay) {
+    const slot = scheduled.find((l) => l.lesson === chosen) ?? null;
+    return slot && !isToday ? slot.subject.id : currentSubject(data.group.id, data.subjects, slot);
+  }
+
   async function startReview(det: Detection | null) {
-    let prev;
+    let opened: AttendanceDay;
     try {
-      prev = (await markedDay()).session;
+      opened = await markedDay();
     } catch (e) {
       setError((e as Error).message);
       setPhase('start');
@@ -101,10 +118,13 @@ export function useAttendance() {
     }
     // Пока ждали, преподаватель выбрал другой урок
     if (latest.current.date !== date || latest.current.lesson !== lesson) return;
+    const prev = opened.session;
     setError(null);
     setDetection(det);
     // Если за этот день уже отмечали, подставляем прежнюю отметку, иначе все присутствуют
-    setPresent(new Set(prev ? prev.presentStudentIds : data.students.map((s) => s.id)));
+    marks.restore(data.students.map((s) => s.id), prev);
+    const recorded = prev?.subject ?? null;
+    setSubject({ marked: !!prev, recorded, id: prev ? recorded?.id ?? null : newSubject(opened) });
     setPhase('review');
   }
 
@@ -186,14 +206,15 @@ export function useAttendance() {
           saveAttendance(data.group.id, {
             date,
             lesson: currentLesson,
-            presentStudentIds: [...present],
+            ...marks.body(),
             peopleOnPhoto: detection?.count ?? null,
             subtractedTeacher: detection ? subtract : false,
-            ...withSubject(currentSubject(data.group.id, data.subjects)),
+            // Без изменений дисциплина не уходит: сервер оставит записанную
+            ...(subject.id === (subject.recorded?.id ?? null) ? {} : { subjectId: subject.id }),
           }),
         { onStatus: setSaveStatus },
       );
-      setSaved(present.size);
+      setSaved(marks.present.length);
       dropPhoto();
       setDetection(null);
       setPhase('saved');
@@ -207,6 +228,13 @@ export function useAttendance() {
     }
   }
 
+  /** Дисциплина новой сегодняшней отметки становится дисциплиной занятия, исправление старой — нет */
+  function chooseSubject(id: string | null) {
+    setSubject({ ...subject, id });
+    if (!isToday || subject.marked) return;
+    rememberSubject(data.group.id, id, planned.some((l) => l.lesson === currentLesson) ? currentLesson : null);
+  }
+
   function cancelReview() {
     if (preview) URL.revokeObjectURL(preview);
     dropPhoto();
@@ -216,8 +244,9 @@ export function useAttendance() {
 
   return {
     data, phase, setPhase, preview, detection, error, loadError, reloadDay: existing.reload,
-    present, setPresent, subtract, saving, saved, date, setDate, setLesson,
+    marks, subject, chooseSubject, subtract, saving, saved, date, setDate, setLesson,
     confirmDelete, setConfirmDelete, photoRef, abortRef, upload, saveStatus, statusRef, cameraInput, galleryInput, isToday, day, lessons,
+    planned, numbers,
     currentLesson, nextLesson, multi, lessonLabel, removeLesson, startReview, sendPhoto, onFile, changeSubtract, save, cancelReview,
   };
 }

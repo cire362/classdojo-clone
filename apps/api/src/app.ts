@@ -20,6 +20,7 @@ import { adminSchoolPointsRoutes } from './modules/schoolpoints/index.js';
 import { adminReasonRoutes } from './modules/reasons/index.js';
 import { adminDepartmentRoutes } from './modules/departments/index.js';
 import { adminSubjectRoutes } from './modules/subjects/index.js';
+import { adminScheduleRoutes } from './modules/schedule/index.js';
 import { adminDashboardRoutes } from './modules/dashboard/index.js';
 import { adminSchoolYearRoutes } from './modules/schoolyear/index.js';
 import { adminSchoolImportRoutes } from './modules/schoolimport/index.js';
@@ -79,6 +80,7 @@ export function createApp() {
   app.route('/api/admin', adminReasonRoutes);
   app.route('/api/admin', adminDepartmentRoutes);
   app.route('/api/admin', adminSubjectRoutes);
+  app.route('/api/admin', adminScheduleRoutes);
   app.route('/api/admin', adminDashboardRoutes);
   app.route('/api/admin', adminSchoolYearRoutes);
   app.route('/api/admin', adminSchoolImportRoutes);

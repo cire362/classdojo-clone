@@ -1,3 +1,4 @@
+import type { AttendanceNote } from '@heroes/shared/attendance';
 import { api, type AttendanceDay, type Detection } from '../../lib/api';
 import { uploadForm } from '../../lib/network';
 
@@ -5,6 +6,7 @@ interface SaveBody {
   date: string;
   lesson: number;
   presentStudentIds: string[];
+  notes: Record<string, AttendanceNote>;
   peopleOnPhoto: number | null;
   subtractedTeacher: boolean;
   subjectId?: string | null;

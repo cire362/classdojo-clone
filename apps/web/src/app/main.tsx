@@ -32,6 +32,7 @@ import {
   LoginPage,
   QrLoginPage,
   GroupCalendarPage,
+  GroupSchedulePage,
   GroupFeedPage,
   GroupWorksPage,
   GroupAssignmentsPage,
@@ -49,6 +50,7 @@ import {
   ThreadPage,
   PrintPage,
   ReasonsPage,
+  SchedulePage,
   SettingsPage,
   StatsPage,
   StudentHeroPage,
@@ -150,6 +152,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="stats" element={<StatsPage />} />
                 <Route path="feed" element={<GroupFeedPage />} />
                 <Route path="calendar" element={<GroupCalendarPage />} />
+                <Route path="schedule" element={<GroupSchedulePage />} />
                 <Route path="rewards" element={<RewardsPage />} />
                 <Route path="works" element={<GroupWorksPage />} />
                 <Route path="world" element={<TeacherWorldPage />} />
@@ -159,7 +162,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/streams/:streamId" element={teacher(<StreamPage />)} />
               <Route path="/materials" element={teacher(<MaterialsPage />)} />
               <Route path="/materials/:materialId" element={teacher(<MaterialPage />)} />
-              <Route path="/settings" element={teacher(<SettingsPage />)} />
+              <Route path="/settings" element={<RequireRole role={['TEACHER', 'PARENT', 'STUDENT']}><SettingsPage /></RequireRole>} />
+              <Route path="/schedule" element={<RequireRole role={['TEACHER', 'STUDENT']}><SchedulePage /></RequireRole>} />
               <Route path="/messages" element={teacher(<MessagesPage />)} />
               <Route path="/reward-requests" element={teacher(<RewardRequestsPage />)} />
               <Route path="/messages/:studentId/:parentId" element={teacher(<ThreadPage />)} />

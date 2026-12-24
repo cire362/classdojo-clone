@@ -3,6 +3,7 @@ import { requireRole, type AppEnv } from '../platform/auth.js';
 import { teacherAccountRoutes } from '../modules/accounts/index.js';
 import { attendanceRoutes } from '../modules/attendance/index.js';
 import { teacherCalendarRoutes } from '../modules/calendar/index.js';
+import { teacherScheduleRoutes } from '../modules/schedule/index.js';
 import { teacherCodeRoutes } from '../modules/codes/index.js';
 import { teacherExportRoutes } from '../modules/exports/index.js';
 import { teacherFeedRoutes } from '../modules/feed/index.js';
@@ -46,6 +47,7 @@ export const teacherRoutes = new Hono<AppEnv>()
   .route('/', teacherFeedRoutes)
   .route('/', moderationRoutes)
   .route('/', teacherCalendarRoutes)
+  .route('/', teacherScheduleRoutes)
   .route('/', reasonRoutes)
   .route('/', goalRoutes)
   .route('/', planRoutes)

@@ -1,8 +1,10 @@
 import { Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PaintBrushIcon } from '@phosphor-icons/react';
+import { GearSixIcon, PaintBrushIcon } from '@phosphor-icons/react';
+import { NextDeadlines, fetchDeadlines } from '../../assignments';
 import { LevelUpOverlay, PartPreview, fetchStudentProfile } from '../../hero';
 import { HomePoints } from '../../home';
+import { NextLessons, fetchSchedule } from '../../schedule';
 import { StudentSchoolGoal } from '../../schoolpoints';
 import { ProfileView } from './ProfileView';
 import { ErrorBox } from '../../../ui';
@@ -11,16 +13,20 @@ import { pluralize, useLoad } from '../../../lib/hooks';
 import { useNews } from '../../news';
 import { useHeroes } from '../../auth';
 
-
 export function StudentCabinet() {
-  const { data, error, reload } = useLoad(() => fetchStudentProfile(), []);
+  // Расписание и сроки грузятся вместе с профилем, чтобы не сдвигать готовую страницу; без них кабинет всё равно открывается
+  const { data: loaded, error, reload } = useLoad(
+    () => Promise.all([fetchStudentProfile(), fetchDeadlines().catch(() => []), fetchSchedule().catch(() => null)]),
+    [],
+  );
   const { news, markSeen } = useNews();
   const heroes = useHeroes();
   // Окно остаётся смонтированным после закрытия, чтобы доиграла анимация ухода
   const [levelUpUsed, setLevelUpUsed] = useState(false);
   if (news?.levelUp && !levelUpUsed) setLevelUpUsed(true);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <ProfileSkeleton />;
+  if (!loaded) return <ProfileSkeleton />;
+  const [data, deadlines, schedule] = loaded;
 
   const newIds = heroes ? news?.newPartIds ?? [] : [];
   return (
@@ -46,15 +52,25 @@ export function StudentCabinet() {
         </Link>
       )}
 
+      <NextLessons schedule={schedule} />
+
+      <NextDeadlines deadlines={deadlines} />
+
       <ProfileView
         profile={data}
         isOwn
         actions={
-          heroes && (
-            <Link to="/hero" className="btn btn-primary">
-              <PaintBrushIcon size={20} weight="bold" /> Собрать героя
+          <>
+            {heroes && (
+              <Link to="/hero" className="btn btn-primary">
+                <PaintBrushIcon size={20} weight="bold" /> Собрать героя
+              </Link>
+            )}
+            {/* На широком экране настройки открываются из шапки */}
+            <Link to="/settings" className="btn btn-secondary sm:hidden">
+              <GearSixIcon size={20} /> Настройки
             </Link>
-          )
+          </>
         }
       />
 

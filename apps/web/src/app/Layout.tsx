@@ -1,5 +1,5 @@
-import { Suspense } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, useLayoutEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { ChunkErrorBoundary } from '../ui/ChunkErrorBoundary';
 import { BellIcon, ChatsCircleIcon, EnvelopeSimpleIcon, GearSixIcon, GiftIcon, MegaphoneIcon, SignOutIcon, StarIcon } from '@phosphor-icons/react';
 import { useAuth, useHeroes, useTerms } from '../features/auth';
@@ -21,11 +21,26 @@ export function Logo({ compact = false, hideNameOnMobile = false }: { compact?: 
   );
 }
 
+/**
+ * Новая страница открывается сверху. Сам браузер оставил бы прежнюю прокрутку, и заголовок оказался бы под шапкой.
+ * «Назад» возвращает на прежнее место, а по ссылке с якорем место выбирает сама страница
+ */
+function useScrollToTop() {
+  const { pathname, hash } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (type !== 'POP' && !hash) document.documentElement.scrollTop = 0;
+    // Только при смене страницы: якорь и параметры внутри неё прокрутку не трогают
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+}
+
 export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const location = useLocation();
+  useScrollToTop();
   const { news } = useNews();
   const { counts } = useNotifications();
   const terms = useTerms();
@@ -34,6 +49,8 @@ export function AppLayout() {
   const adultStudent = user?.role === 'STUDENT' && terms.kind !== 'SCHOOL';
   const readsSchool = user?.role === 'TEACHER' || user?.role === 'PARENT' || adultStudent;
   const writesSchool = user?.role === 'PARENT' || adultStudent;
+  // У студента на телефоне в шапке уже пять значков: там настройки открываются из профиля
+  const hasSettings = user?.role === 'TEACHER' || user?.role === 'PARENT' || user?.role === 'STUDENT';
   const navClass = ({ isActive }: { isActive: boolean }) => `tab ${isActive ? 'active' : ''}`;
   const newCount = news?.newPartIds.length ?? 0;
   const heroLink = (
@@ -68,6 +85,11 @@ export function AppLayout() {
   const calendarLink = (
     <NavLink to="/calendar" className={navClass}>
       Календарь
+    </NavLink>
+  );
+  const scheduleLink = (
+    <NavLink to="/schedule" className={navClass}>
+      Расписание
     </NavLink>
   );
   const feedLink = (
@@ -142,17 +164,17 @@ export function AppLayout() {
                 <CountBadge count={counts.messages} label="новых сообщений" />
               </NavLink>
             )}
-            {user?.role === 'TEACHER' ? (
+            {hasSettings ? (
               <NavLink
                 to="/settings"
                 className={({ isActive }) =>
-                  `inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-medium transition hover:bg-surface-2 hover:text-ink ${
-                    isActive ? 'bg-surface-2 text-ink' : 'text-ink-soft'
-                  }`
+                  `min-h-11 items-center gap-2 rounded-full px-3 text-sm font-medium transition hover:bg-surface-2 hover:text-ink ${
+                    user.role === 'STUDENT' ? 'hidden sm:inline-flex' : 'inline-flex'
+                  } ${isActive ? 'bg-surface-2 text-ink' : 'text-ink-soft'}`
                 }
                 title="Настройки"
               >
-                <span className="hidden max-w-[22ch] truncate sm:block">{user.name}</span>
+                <span className={`hidden max-w-[22ch] truncate ${user.role === 'STUDENT' ? 'md:block' : 'sm:block'}`}>{user.name}</span>
                 <GearSixIcon size={22} aria-hidden />
                 <span className="sr-only">Настройки</span>
               </NavLink>
@@ -186,6 +208,7 @@ export function AppLayout() {
             {feedLink}
             {worksLink}
             {assignmentsLink}
+            {scheduleLink}
             {calendarLink}
           </TabNav>
         )}

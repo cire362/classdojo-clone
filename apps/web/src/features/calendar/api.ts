@@ -1,9 +1,9 @@
-import { api, type ClassEvent } from '../../lib/api';
+import { api, type CalendarMonth, type ClassEvent } from '../../lib/api';
 
 export type EventData = Omit<ClassEvent, 'id'>;
 
 /** Адрес календаря свой у каждой роли, поэтому его передаёт страница */
-export const fetchEvents = (path: string, month: string) => api<ClassEvent[]>('GET', `${path}?month=${month}`);
+export const fetchMonth = (path: string, month: string) => api<CalendarMonth>('GET', `${path}?month=${month}`);
 
 export const createEvent = (path: string, data: EventData) => api<ClassEvent>('POST', path, data);
 

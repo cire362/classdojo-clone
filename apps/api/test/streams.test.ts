@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dateKey } from '../src/platform/dates.js';
+import { dateKey, dbDate } from '../src/platform/dates.js';
 import { prisma } from '../src/platform/db.js';
 import { call, setupTeacher } from './helpers.js';
 
@@ -59,7 +59,13 @@ it('поток: две группы на одной лекции — баллы 
   const read = await call('GET', `${base}?date=${today}&lesson=2`, { cookie: t.cookie });
   expect(read.body).toMatchObject({ marked: 2, presentStudentIds: [petya] });
   const day = (await call('GET', `/api/teacher/groups/${t.group.id}/attendance?date=${today}&lesson=2`, { cookie: t.cookie })).body;
-  expect(day.session).toMatchObject({ presentStudentIds: [], markedStudentIds: [masha] });
+  expect(day.session).toMatchObject({ presentStudentIds: [], markedStudentIds: [masha], subject: { id: subject } });
+  // Вторая группа матанализ не изучает: повторная отметка потока не стирает дисциплину, записанную у неё
+  const where = { groupId: second.id, date: dbDate(today), lessonNumber: 2 };
+  const own = await prisma.subject.create({ data: { schoolId: school.id, name: 'История' } });
+  await prisma.attendanceSession.updateMany({ where, data: { subjectId: own.id } });
+  await call('POST', base, { cookie: t.cookie, body: { date: today, lesson: 2, presentStudentIds: [masha] } });
+  expect((await prisma.attendanceSession.findFirstOrThrow({ where })).subjectId).toBe(own.id);
 
   // Группа ушла в архив: поток продолжает работать с оставшейся
   await prisma.group.update({ where: { id: second.id }, data: { archivedAt: new Date() } });

@@ -1,6 +1,7 @@
 import type { Me } from '@heroes/shared/api';
 import type { Context } from 'hono';
 import { z } from 'zod';
+import type { Prisma } from '../../generated/prisma/client';
 import {
   ACCOUNT_PROFILE,
   accountInstitution,
@@ -53,8 +54,15 @@ export async function renameTeacher(teacherId: string, name: string) {
   return { name: t.name };
 }
 
-/** Смена своего пароля: текущая сессия остаётся, на остальных устройствах выполняется выход */
-export async function changeOwnPassword(user: AuthUser, body: unknown) {
+/**
+ * Смена своего пароля: текущая сессия остаётся, на остальных устройствах выполняется выход.
+ * alsoRevoke отзывает другие способы входа роли в той же транзакции
+ */
+export async function changeOwnPassword(
+  user: AuthUser,
+  body: unknown,
+  alsoRevoke?: (tx: Prisma.TransactionClient) => Promise<unknown>,
+) {
   const { currentPassword, newPassword } = parse(PasswordBody, body);
   // Та же защита от перебора, что и при входе
   const rateKey = `password|${user.accountId}`;
@@ -65,8 +73,10 @@ export async function changeOwnPassword(user: AuthUser, body: unknown) {
   }
   if (currentPassword === newPassword) throw new HttpError(400, 'Новый пароль совпадает с текущим');
   await resetLoginRate(rateKey);
-  await prisma.$transaction([
-    prisma.account.update({ where: { id: account.id }, data: { passwordHash: await hashPassword(newPassword) } }),
-    prisma.session.deleteMany({ where: { accountId: account.id, id: { not: user.sessionId } } }),
-  ]);
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.$transaction(async (tx) => {
+    await tx.account.update({ where: { id: account.id }, data: { passwordHash } });
+    await tx.session.deleteMany({ where: { accountId: account.id, id: { not: user.sessionId } } });
+    await alsoRevoke?.(tx);
+  });
 }

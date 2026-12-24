@@ -90,7 +90,7 @@ export async function decideAnswer(
     await lockGroup(tx, groupId);
     const work = await tx.studentWork.findFirst({
       where: { id: workId, assignmentId, assignment: { groupId } },
-      include: { assignment: { select: { title: true, points: true } } },
+      include: { assignment: { select: { title: true, points: true, subjectId: true } } },
     });
     if (!work) throw notFound('Ответ не найден');
     let pointEventId = work.pointEventId;
@@ -105,6 +105,7 @@ export async function decideAnswer(
           awardedById: accountId,
           classGoalId: goal?.id ?? null,
           awardedGroupId: groupId,
+          subjectId: work.assignment!.subjectId,
         },
       });
       pointEventId = event.id;

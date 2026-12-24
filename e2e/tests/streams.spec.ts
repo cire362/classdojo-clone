@@ -45,7 +45,8 @@ test('поток колледжа: лекция у двух групп, балл
 
     await page.getByRole('button', { name: 'Посещаемость' }).click();
     await expect(page.getByText('Занятие ещё не отмечено')).toBeVisible();
-    await page.getByLabel('Глеб Орлов').check();
+    await page.getByRole('checkbox', { name: 'Глеб Орлов' }).check();
+    await page.getByLabel('Отметка: Вера Лосева').selectOption('болеет');
     await page.getByRole('button', { name: 'Сохранить отметку' }).click();
     await expect(page.getByText('Отмечено: 1 из 2')).toBeVisible();
     await expect(page.getByText('Уже отмечено в 2 из 2 групп')).toBeVisible();
@@ -54,6 +55,8 @@ test('поток колледжа: лекция у двух групп, балл
     // Отметка записалась в группу, как обычная
     const day = await (await request.get(`/api/teacher/groups/${second.id}/attendance`)).json();
     expect(day.session.presentStudentIds).toEqual([second.credentials[0].id]);
+    const ill = await (await request.get(`/api/teacher/groups/${first.id}/attendance`)).json();
+    expect(ill.session.notes).toEqual({ [first.credentials[0].id]: 'SICK' });
   } finally {
     const list = await (await request.get('/api/teacher/streams')).json();
     for (const s of list.filter((x: { name: string }) => x.name === stream)) {

@@ -25,7 +25,7 @@ import { TeamSections } from './TeamSections';
 import { ThinkPairShare } from './ThinkPairShare';
 import { useTerms } from '../../auth';
 import { cap } from '@heroes/shared/terms';
-import { SubjectPicker } from '../../subjects';
+import { SubjectPicker, useLessonSubject } from '../../subjects';
 
 export function LessonBoard() {
   const t = useTerms();
@@ -40,7 +40,8 @@ export function LessonBoard() {
   const [teamMode, setTeamMode] = useTeamMode(data.group.id);
   const [teamsOpen, setTeamsOpen] = useState(false);
   const teamView = teamMode && data.teams.length > 0;
-  const { bursts, award } = useAward(() => {
+  const [subjectId, chooseSubject] = useLessonSubject(data.group.id, data.subjects, data.lessonNow);
+  const { bursts, award } = useAward(subjectId, () => {
     setSelected(new Set());
     setSelectMode(false);
   });
@@ -61,7 +62,7 @@ export function LessonBoard() {
   const goalPanel = <ClassGoalPanel goal={data.classGoal} groupId={data.group.id} archived={archived} onChange={changeGoal} />;
   const tools = !archived && (
     <div className="flex flex-wrap items-start gap-2">
-      {!projector && <SubjectPicker key={`subject:${data.group.id}`} groupId={data.group.id} subjects={data.subjects} />}
+      {!projector && <SubjectPicker subjects={data.subjects} value={subjectId} onChange={chooseSubject} />}
       <LessonPlanPanel key={`plan:${data.group.id}`} projector={projector} target={timerTarget} />
       <LessonTimer key={data.group.id} groupId={data.group.id} projector={projector} target={timerTarget} />
       <ThinkPairShare key={`think-pair-share:${data.group.id}`} groupId={data.group.id} projector={projector} target={timerTarget} />

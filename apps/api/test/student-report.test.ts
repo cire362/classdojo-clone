@@ -76,7 +76,7 @@ it('длинные названия и много уроков создают н
   const report = await studentReport(t.students[0].id, t.teacher.id, { from: '2026-01-01', to: '2026-01-31' });
   report.studentName = 'Алёна Евдокия Константинопольская-Рождественская';
   report.reasons = [{ name: 'Сложная причина с символами 🎉 и Ё, длинным названием и латиницей English', count: 305, earned: 305, lost: 0 }];
-  report.attendance.records = Array.from({ length: 60 }, (_, i) => ({ date: '2026-01-02', lesson: i + 1, present: true, groupName: 'Группа с длинным названием для проверки переноса строк и полей' }));
+  report.attendance.records = Array.from({ length: 60 }, (_, i) => ({ date: '2026-01-02', lesson: i + 1, present: true, note: null, groupName: 'Группа с длинным названием для проверки переноса строк и полей' }));
   const bytes = await reportPdf(report);
   const raw = bytes.toString('latin1');
   expect((raw.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);

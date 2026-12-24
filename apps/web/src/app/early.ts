@@ -58,7 +58,12 @@ if (path !== '/login') {
     const [, id, tab] = group;
     get(`/teacher/groups/${id}`);
     if (tab === 'stats') get(`/teacher/groups/${id}/stats?from=${key(new Date(today.getFullYear(), today.getMonth(), 1))}&to=${key(today)}`);
-    if (tab === 'attendance') get(`/teacher/groups/${id}/attendance?date=${key(today)}`);
+    if (tab === 'attendance') {
+      // С главной отметка открывается сразу на занятии из расписания
+      const lesson = /^[1-8]$/.exec(new URLSearchParams(location.search).get('lesson') ?? '');
+      get(`/teacher/groups/${id}/attendance?date=${key(today)}${lesson ? `&lesson=${lesson[0]}` : ''}`);
+    }
+    if (tab === 'schedule') get(`/teacher/groups/${id}/schedule`);
   } else if (student) {
     get(`/teacher/students/${student[1]}/profile`);
   } else if (path === '/' || path === '/hero') {
@@ -70,11 +75,18 @@ if (path !== '/login') {
         if (!tab) get(`/admin/dashboard?by=group&from=${key(new Date(today.getFullYear(), today.getMonth(), 1))}&to=${key(today)}`);
         if (tab === 'teachers') get('/admin/teachers');
       }
-      if (r === 'TEACHER' && path === '/') get('/teacher/groups');
+      if (r === 'TEACHER' && path === '/') {
+        get('/teacher/groups');
+        get('/teacher/schedule');
+      }
       if (r === 'STUDENT') {
         get('/student/profile');
         get('/student/news');
         if (path === '/hero') get('/hero-parts');
+        else {
+          get('/student/deadlines');
+          get('/student/schedule');
+        }
       }
       if (r === 'PARENT' && path === '/') {
         get('/parent/children');

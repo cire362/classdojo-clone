@@ -16,7 +16,7 @@ test.describe('права доступа', () => {
       await loginUi(page, s.login, s.password);
       await expect(page.getByRole('link', { name: 'Собрать героя' })).toBeVisible();
       // Прямой переход на страницы преподавателя возвращает в кабинет
-      for (const path of [`/g/${g.id}`, `/g/${g.id}/stats`, '/settings', `/s/${s.id}`]) {
+      for (const path of [`/g/${g.id}`, `/g/${g.id}/stats`, '/messages', `/s/${s.id}`]) {
         await page.goto(path);
         await expect(page.getByRole('link', { name: 'Собрать героя' }), path).toBeVisible();
       }

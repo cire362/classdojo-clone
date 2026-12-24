@@ -120,6 +120,10 @@ model School {
   networkId String?
   network   Network? @relation(fields: [networkId], references: [id], onDelete: SetNull)
   materials Material[]
+  /// Звонки: [{ start: «08:30», end: «10:00» }] по порядку занятий; пусто — не заданы
+  lessonTimes Json    @default("[]")
+  /// Первая неделя сентября чётная (знаменатель); обычно она нечётная
+  evenWeekFirst Boolean @default(false)
 }
 
 /// Дисциплина (предмет) учреждения: общий каталог, из которого группы выбирают свои
@@ -134,6 +138,7 @@ model Subject {
   sessions  AttendanceSession[]
   streams   Stream[]
   works     StudentWork[]
+  assignments Assignment[]
 
   @@unique([schoolId, name])
 }
@@ -148,10 +153,35 @@ model GroupSubject {
   teacherId String
   teacher   Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  schedule  ScheduleSlot[]
 
   @@unique([groupId, subjectId])
   @@index([teacherId])
   @@index([subjectId])
+}
+
+enum LessonWeek {
+  EVERY
+  ODD
+  EVEN
+}
+
+/// Занятие в расписании группы: повторяется каждую неделю или через неделю. Преподавателя знает дисциплина группы,
+/// вместе с ней занятие уходит из расписания
+model ScheduleSlot {
+  id           String       @id @default(cuid())
+  groupId      String
+  subjectId    String
+  groupSubject GroupSubject @relation(fields: [groupId, subjectId], references: [groupId, subjectId], onDelete: Cascade)
+  /// 1 — понедельник, 7 — воскресенье
+  weekday      Int
+  lessonNumber Int
+  week         LessonWeek   @default(EVERY)
+  room         String       @default("")
+  createdAt    DateTime     @default(now())
+
+  @@unique([groupId, weekday, lessonNumber, week])
+  @@index([groupId, subjectId])
 }
 
 /// Поток преподавателя: занятие (лекция) сразу для нескольких групп
@@ -689,9 +719,18 @@ model Attendance {
   studentId String
   student   Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
   present   Boolean
+  /// Уточнение: LATE только у присутствия, SICK и EXCUSED только у пропуска (следит CHECK в базе).
+  /// null — был вовремя или пропустил без причины
+  note      AttendanceNote?
 
   @@unique([sessionId, studentId])
   @@index([studentId])
+}
+
+enum AttendanceNote {
+  LATE
+  SICK
+  EXCUSED
 }
 
 /// Счётчик неудачных попыток входа (защита от перебора паролей). Общий для всех копий API.
@@ -954,9 +993,14 @@ model Assignment {
   students    AssignmentStudent[]
   files       StoredFile[]
   works       StudentWork[]
+  /// Дисциплина группы, по которой выдано задание
+  subjectId   String?
+  subject     Subject?            @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@index([groupId, createdAt])
+  @@index([groupId, dueOn])
   @@index([createdById])
+  @@index([subjectId])
 }
 
 model AssignmentStudent {

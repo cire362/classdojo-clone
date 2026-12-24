@@ -22,7 +22,7 @@ export const teacherAssignmentRoutes = new Hono<AppEnv>()
     const group = await teacherGroup(c.get('user'), c.req.param('id'));
     return c.json(await groupAssignments(group.id));
   })
-  /** multipart: title, description, dueOn, points, target, teamId, studentId (несколько), file (несколько) */
+  /** multipart: title, description, dueOn, points, subjectId, target, teamId, studentId (несколько), file (несколько) */
   .post('/groups/:id/assignments', limit, async (c) => {
     const user = c.get('user');
     const group = await teacherGroup(user, c.req.param('id'), { writable: true });
@@ -38,6 +38,7 @@ export const teacherAssignmentRoutes = new Hono<AppEnv>()
       points: field('points'),
       target: field('target'),
       teamId: field('teamId'),
+      subjectId: field('subjectId'),
       studentIds: many('studentId').filter((v): v is string => typeof v === 'string'),
     });
     const files = many('file').filter((f): f is File => f instanceof File);

@@ -14,6 +14,7 @@ import { TabNav } from '../../../ui/TabNav';
 import { useLoad } from '../../../lib/hooks';
 import { ProfileSkeleton } from '../../profile';
 import { Calendar } from '../../calendar';
+import { FamilyWeek } from '../../schedule';
 import { ParentAssignments } from '../../assignments';
 import { HomePoints } from '../../home';
 import { fetchChildProfile, fetchChildren } from '../api';
@@ -30,14 +31,14 @@ function storedChild(): string | null {
   }
 }
 
+type Section = 'profile' | 'week' | 'rewards' | 'home' | 'assignments' | 'feed' | 'schedule' | 'calendar' | 'messages';
+
 /** Кабинет родителя: школьные данные своих детей только для просмотра, домашние баллы родитель ведёт сам */
 export function ParentDashboard() {
   const t = useTerms();
   const children = useLoad(() => fetchChildren(), []);
   const [selected, setSelected] = useState<string | null>(storedChild);
-  const [section, setSection] = useState<'profile' | 'week' | 'rewards' | 'home' | 'assignments' | 'feed' | 'calendar' | 'messages'>(
-    'profile',
-  );
+  const [section, setSection] = useState<Section>('profile');
   const list = children.data ?? [];
   const current = list.find((c) => c.id === selected) ?? list[0];
   const profile = useLoad(
@@ -69,6 +70,7 @@ export function ParentDashboard() {
     ['home', 'Дома', 0],
     ['assignments', 'Задания', 0],
     ['feed', `Лента ${t.group.one.gen}`, current?.unread.feed ?? 0],
+    ['schedule', 'Расписание', 0],
     ['calendar', 'Календарь', 0],
     ['messages', 'Сообщения', current?.unread.messages ?? 0],
   ] as const;
@@ -125,6 +127,7 @@ export function ParentDashboard() {
         </div>
       )}
       {current && section === 'assignments' && <ParentAssignments key={current.id} childId={current.id} />}
+      {current && section === 'schedule' && <FamilyWeek key={current.id} path={`/parent/children/${current.id}/schedule`} />}
       {current && section === 'calendar' && <Calendar key={current.id} path={`/parent/children/${current.id}/events`} />}
       {current && section === 'messages' && <ParentMessages key={current.id} child={current} onRead={children.reload} />}
       {current && section === 'week' && <WeeklySummary key={current.id} child={current} />}

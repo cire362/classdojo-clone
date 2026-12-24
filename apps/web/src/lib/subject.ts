@@ -1,22 +1,46 @@
+import { dateKey } from './hooks';
+
 /**
- * Текущая дисциплина урока у группы: запоминается в браузере преподавателя, баллы и отметка урока уходят с ней.
- * Значение проверяется по списку дисциплин группы: удалённая дисциплина просто перестаёт выбираться
+ * Дисциплина занятия у группы: с ней уходят баллы, отметка и новое задание. Выбор преподавателя запоминается в браузере
+ * вместе с днём и номером занятия по расписанию, пустая дисциплина — осознанное «Без дисциплины»
  */
 const key = (groupId: string) => `heroes:subject:${groupId}`;
 
-export function currentSubject(groupId: string, allowed: { subject: { id: string } }[]): string | null {
+function storedChoice(groupId: string): { day: string; id: string; lesson: number | null } | null {
   try {
-    const id = localStorage.getItem(key(groupId));
-    return id && allowed.some((s) => s.subject.id === id) ? id : null;
+    const value = localStorage.getItem(key(groupId));
+    if (value === null) return null;
+    // Прежняя запись — одна дисциплина без дня
+    const [day, id, lesson] = value.includes(':') ? value.split(':') : ['', value];
+    return { day, id, lesson: Number(lesson) || null };
   } catch {
     return null;
   }
 }
 
-export function rememberSubject(groupId: string, subjectId: string | null) {
+/**
+ * По расписанию подставляется дисциплина занятия scheduled, без него — единственная дисциплина преподавателя в группе.
+ * Другой выбор (замена, классный час) действует только на это занятие, а без расписания до конца дня: иначе он незаметно
+ * остался бы на все следующие. Кто ведёт несколько дисциплин или ни одной, без расписания видит свой последний выбор.
+ * Дисциплина, которую убрали из группы, перестаёт выбираться
+ */
+export function currentSubject(
+  groupId: string,
+  subjects: { subject: { id: string }; mine: boolean }[],
+  scheduled: { lesson: number; subject: { id: string } } | null = null,
+): string | null {
+  const own = subjects.filter((s) => s.mine);
+  const usual = scheduled?.subject.id ?? (own.length === 1 ? own[0].subject.id : null);
+  const choice = storedChoice(groupId);
+  if (!choice || (choice.id && !subjects.some((s) => s.subject.id === choice.id))) return usual;
+  const sameLesson = !scheduled || choice.lesson === null || choice.lesson === scheduled.lesson;
+  return !usual || (choice.day === dateKey() && sameLesson) ? choice.id || null : usual;
+}
+
+/** lesson — номер занятия по расписанию, для которого сделан выбор */
+export function rememberSubject(groupId: string, subjectId: string | null, lesson: number | null = null) {
   try {
-    if (subjectId) localStorage.setItem(key(groupId), subjectId);
-    else localStorage.removeItem(key(groupId));
+    localStorage.setItem(key(groupId), `${dateKey()}:${subjectId ?? ''}:${lesson ?? ''}`);
   } catch {
     /* без хранилища выбор живёт до перезагрузки */
   }

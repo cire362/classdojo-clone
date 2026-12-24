@@ -1,3 +1,4 @@
+import { attendanceTotals } from '@heroes/shared/attendance';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_HERO, levelForPoints } from '@heroes/shared';
@@ -21,7 +22,7 @@ const PROFILE: Profile = {
     group: { id: 'g1', name: 'ИВТ-21', archivedAt: null, parentsEnabled: false, heroes: false },
   },
   hero: { name: 'Гроза', parts: DEFAULT_HERO }, level: levelForPoints(5),
-  points: { today: sum, week: sum, total: sum }, history: [], attendance: { attended: 0, total: 0, records: [] },
+  points: { today: sum, week: sum, total: sum }, history: [], attendance: { ...attendanceTotals([]), records: [] },
 };
 
 it('без героев вместо героя нейтральный силуэт', () => {

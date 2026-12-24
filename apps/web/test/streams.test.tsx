@@ -62,7 +62,7 @@ it('преподаватель колледжа создаёт поток из �
 /** Сервер отвечает за ту дату и то занятие, о которых спросили */
 const asked = (path: string) => {
   const query = new URLSearchParams(path.split('?')[1]);
-  return { date: query.get('date')!, lesson: Number(query.get('lesson')) };
+  return { date: query.get('date')!, lesson: Number(query.get('lesson')) || 1 };
 };
 
 it('занятие потока: баллы всему потоку и отметка посещаемости по всем группам', async () => {
@@ -74,7 +74,7 @@ it('занятие потока: баллы всему потоку и отме�
       return { value: 1, summaries } as never;
     }
     if (path.startsWith('/teacher/streams/st1/attendance') && method === 'GET') {
-      return { ...asked(path), marked: 0, presentStudentIds: [] } as never;
+      return { ...asked(path), marked: 0, presentStudentIds: [], notes: {} } as never;
     }
     return { presentCount: 1, studentsTotal: 2 } as never;
   });
@@ -94,8 +94,10 @@ it('занятие потока: баллы всему потоку и отме�
   const petya = screen.getByLabelText('Петя Смирнов');
   fireEvent.click(petya);
   expect(petya).toBeChecked();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Отметка: Петя Смирнов' }), { target: { value: 'LATE' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Отметка: Маша Иванова' }), { target: { value: 'SICK' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Сохранить отметку' })));
-  const marked = expect.objectContaining({ lesson: 1, presentStudentIds: ['s2'] });
+  const marked = expect.objectContaining({ lesson: 1, presentStudentIds: ['s2'], notes: { s1: 'SICK', s2: 'LATE' } });
   await waitFor(() => expect(api).toHaveBeenCalledWith('POST', '/teacher/streams/st1/attendance', marked));
   expect(await screen.findByText('Отмечено: 1 из 2')).toBeInTheDocument();
 });
@@ -106,7 +108,7 @@ it('пока грузятся отметки другого занятия, пр
     if (path === '/teacher/streams/st1') return BOARD as never;
     const day = asked(path);
     if (day.lesson === 2) await new Promise<void>((resolve) => { second = resolve; });
-    return { ...day, marked: day.lesson === 1 ? 2 : 0, presentStudentIds: day.lesson === 1 ? ['s1'] : [] } as never;
+    return { ...day, marked: day.lesson === 1 ? 2 : 0, presentStudentIds: day.lesson === 1 ? ['s1'] : [], notes: {} } as never;
   });
   renderApp(<StreamBoard streamId="st1" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Посещаемость' }));

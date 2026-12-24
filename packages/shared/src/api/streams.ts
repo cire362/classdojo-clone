@@ -1,4 +1,5 @@
 /** Типы ответов API: потоки — занятие сразу для нескольких групп */
+import type { AttendanceNote } from '../attendance.js';
 import type { CardSummary, Reason } from './groups.js';
 import type { Hero } from './profile.js';
 
@@ -29,4 +30,5 @@ export interface StreamAttendance {
   /** В скольких группах потока этот урок уже отмечен */
   marked: number;
   presentStudentIds: string[];
+  notes: Record<string, AttendanceNote>;
 }

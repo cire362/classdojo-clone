@@ -1,3 +1,4 @@
+import type { AttendanceNote } from '@heroes/shared/attendance';
 import { normalizeHero } from '@heroes/shared';
 import type { CardSummary, StreamAttendance, StreamBoard, StreamItem } from '@heroes/shared/api';
 import { cap } from '@heroes/shared/terms';
@@ -9,6 +10,7 @@ import { groupsOf } from '../access/index.js';
 import { attendanceForDate, saveAttendance } from '../attendance/index.js';
 import { awardPoints, cardSummaries } from '../points/index.js';
 import { manualReason, manualReasons, matchingReason } from '../reasons/index.js';
+import { dayPlan, suggestLesson } from '../schedule/index.js';
 import { checkSchoolSubject, groupsWithSubject } from '../subjects/index.js';
 
 /**
@@ -151,14 +153,32 @@ export async function awardInStream(teacherId: string, accountId: string, id: st
   return { value: reason.value, summaries };
 }
 
-export async function streamAttendance(teacherId: string, id: string, date: string, lesson: number): Promise<StreamAttendance> {
+/**
+ * Занятие потока по расписанию: дисциплина потока, общая для его групп по времени. Практика той же дисциплины
+ * стоит только у одной группы, поэтому берётся, лишь когда общего занятия нет. Без расписания — первое
+ */
+async function streamLesson(stream: { subjectId: string | null; groupIds: string[] }, date: string): Promise<number> {
+  const plans = await Promise.all(stream.groupIds.map(async (groupId) => {
+    const { all, times } = await dayPlan(groupId, date);
+    return { groupId, times, lessons: all.filter((l) => l.subject.id === stream.subjectId) };
+  }));
+  const [first, ...rest] = plans.filter((p) => p.lessons.length);
+  if (!first) return 1;
+  const common = first.lessons.filter((l) => rest.every((p) => p.lessons.some((other) => other.lesson === l.lesson)));
+  const { lessons: marked } = await attendanceForDate(first.groupId, date);
+  return suggestLesson(common.length ? common : first.lessons, first.times, date, marked.map((l) => l.lesson)) ?? 1;
+}
+
+export async function streamAttendance(teacherId: string, id: string, date: string, asked?: number): Promise<StreamAttendance> {
   const stream = await activeStream(teacherId, id);
+  const lesson = asked ?? (await streamLesson(stream, date));
   const days = await Promise.all(stream.groupIds.map((groupId) => attendanceForDate(groupId, date, lesson)));
   return {
     date,
     lesson,
     marked: days.filter((d) => d.session).length,
     presentStudentIds: days.flatMap((d) => d.session?.presentStudentIds ?? []),
+    notes: Object.assign({}, ...days.map((d) => d.session?.notes)),
   };
 }
 
@@ -167,22 +187,26 @@ export async function saveStreamAttendance(
   teacherId: string,
   accountId: string,
   id: string,
-  params: { date: string; lesson: number; presentStudentIds: string[] },
+  params: { date: string; lesson: number; presentStudentIds: string[]; notes?: Record<string, AttendanceNote> },
 ) {
   const stream = await activeStream(teacherId, id);
   const present = [...new Set(params.presentStudentIds)];
-  const marked = await streamStudents(stream.groupIds, present);
+  const noted = Object.entries(params.notes ?? {});
+  const marked = await streamStudents(stream.groupIds, [...new Set([...present, ...noted.map(([id]) => id)])]);
   const withSubject = await groupsWithSubject(stream.subjectId, stream.groupIds);
   let studentsTotal = 0;
   for (const groupId of stream.groupIds) {
+    const own = new Set(marked.filter((s) => s.groupId === groupId).map((s) => s.id));
     const result = await saveAttendance({
       groupId,
       date: params.date,
       lesson: params.lesson,
-      presentStudentIds: marked.filter((s) => s.groupId === groupId).map((s) => s.id),
+      presentStudentIds: present.filter((id) => own.has(id)),
+      notes: params.notes && Object.fromEntries(noted.filter(([id]) => own.has(id))),
       peopleOnPhoto: null,
       subtractedTeacher: false,
-      subjectId: withSubject.has(groupId) ? stream.subjectId : null,
+      // Поток без дисциплины не стирает ту, что уже записана у группы
+      subjectId: withSubject.has(groupId) ? stream.subjectId : undefined,
       createdById: accountId,
     });
     studentsTotal += result.studentsTotal;

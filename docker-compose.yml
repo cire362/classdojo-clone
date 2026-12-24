@@ -53,7 +53,7 @@ services:
       DATABASE_URL: postgresql://heroes:heroes@db:5432/heroes?schema=public
       DETECTOR_URL: http://detector:8000
       CONVERTER_URL: http://converter:8000
-      TZ: Europe/Moscow
+      TZ: ${SCHOOL_TZ:-Europe/Moscow}
       PORT: "3000"
       FILES_DIR: /data/files
       # Включите, если сайт открывается по HTTPS
@@ -102,7 +102,7 @@ services:
       dockerfile: apps/api/Dockerfile.test
     environment:
       DATABASE_URL: postgresql://heroes:heroes@db:5432/heroes?schema=public
-      TZ: Europe/Moscow
+      TZ: ${SCHOOL_TZ:-Europe/Moscow}
     depends_on:
       db:
         condition: service_healthy

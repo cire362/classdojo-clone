@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../../platform/auth.js';
 import { dateKey, isDateKey } from '../../platform/dates.js';
 import { HttpError, parse } from '../../platform/errors.js';
-import { MAX_LESSONS_PER_DAY, checkAttendanceDate } from '../attendance/index.js';
+import { AttendanceBase, checkAttendanceDate, lessonNumber } from '../attendance/index.js';
 import {
   awardInStream,
   createStream,
@@ -22,12 +22,6 @@ const StreamBody = z.object({
   subjectId: id.nullable().default(null),
 });
 const AwardBody = z.object({ studentIds: z.array(id).min(1).max(1000), reasonId: id });
-const lessonNumber = z.coerce.number().int().min(1).max(MAX_LESSONS_PER_DAY);
-const AttendanceBody = z.object({
-  date: z.string().refine(isDateKey, 'Дата в формате ГГГГ-ММ-ДД').optional(),
-  lesson: lessonNumber.default(1),
-  presentStudentIds: z.array(id).max(1000),
-});
 
 /** Потоки преподавателя: лекция для нескольких групп. Роль проверяет сборка routes/teacher.ts */
 export const streamRoutes = new Hono<AppEnv>()
@@ -52,14 +46,14 @@ export const streamRoutes = new Hono<AppEnv>()
   .get('/streams/:id/attendance', async (c) => {
     const date = c.req.query('date') ?? dateKey();
     if (!isDateKey(date)) throw new HttpError(400, 'Дата в формате ГГГГ-ММ-ДД');
-    const lesson = parse(lessonNumber, c.req.query('lesson') ?? '1');
+    const lesson = parse(lessonNumber.optional(), c.req.query('lesson'));
     return c.json(await streamAttendance(c.get('user').teacherId!, c.req.param('id'), date, lesson));
   })
   .post('/streams/:id/attendance', async (c) => {
     const user = c.get('user');
-    const body = parse(AttendanceBody, await c.req.json().catch(() => null));
+    const body = parse(AttendanceBase, await c.req.json().catch(() => null));
     const date = body.date ?? dateKey();
     checkAttendanceDate(date);
-    const params = { date, lesson: body.lesson, presentStudentIds: body.presentStudentIds };
+    const params = { date, lesson: body.lesson, presentStudentIds: body.presentStudentIds, notes: body.notes };
     return c.json(await saveStreamAttendance(user.teacherId!, user.accountId, c.req.param('id'), params), 201);
   });
